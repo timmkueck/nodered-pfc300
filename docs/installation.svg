@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 420" width="1080" height="420" role="img" aria-label="Drei Installationsskripte legen vier Container an: install-gateway.sh die Container mosquitto und kbus-gateway, install-led.sh den Container pfc-led, install-nodered.sh den Container nodered mit Image von Docker Hub und Dashboard von npm. Jeder Container hat seine Daten unter /home.">
+<style>:root{--bg:#f4f6f4;--surface:#ffffff;--fg:#1b2420;--muted:#5b6862;--line:#c5cec9;--accent:#1d7656;--accent-soft:#e2f1ea;--warn:#b2441d;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}@media (prefers-color-scheme: dark){:root{--bg:#111614;--surface:#19201d;--fg:#e2e9e5;--muted:#93a199;--line:#34403a;--accent:#4fc79c;--accent-soft:#183229;--warn:#f0895c}}svg{color:var(--fg);font-family:var(--sans)} .bg{fill:var(--surface)}
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+.ext { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.out { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.grp { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.pfc { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+text { fill: var(--fg); font-size: 13px; }
+.t { font-weight: 600; }
+.s { font-size: 11.5px; fill: var(--muted); }
+.m { font-family: var(--mono); font-size: 11.5px; }
+.h { font-family: var(--mono); font-size: 11px; letter-spacing: .07em; fill: var(--muted); text-transform: uppercase; }
+.lbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.wl { font-size: 11px; fill: var(--warn); }
+.ln { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.la { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.lx { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.mk { fill: var(--fg); }
+.mka { fill: var(--accent); }
+.mkx { fill: var(--muted); }</style>
+<rect class="bg" x="0" y="0" width="1080" height="420" rx="8"/>
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="a2x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkx" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <text class="h" x="20" y="24">Skript · /root/pfc-install</text>
+        <text class="h" x="380" y="24">Container · --restart unless-stopped</text>
+        <text class="h" x="770" y="24">Daten auf dem PFC</text>
+
+        <!-- Gateway -->
+        <rect class="box" x="20" y="44" width="250" height="96" rx="4"/>
+        <text class="t m" x="34" y="67">WATCHDOG=2 sh</text>
+        <text class="t m" x="34" y="85">install-gateway.sh</text>
+        <text class="s" x="34" y="107">bricht ab, wenn CODESYS läuft</text>
+        <text class="s" x="34" y="125">docker load beider Images</text>
+        <rect class="box" x="380" y="44" width="300" height="42" rx="4"/>
+        <text class="t m" x="394" y="70">mosquitto</text>
+        <text class="s" x="500" y="70">MQTT 127.0.0.1:1883</text>
+        <rect class="out" x="380" y="98" width="300" height="42" rx="4"/>
+        <text class="t m" x="394" y="124">kbus-gateway</text>
+        <text class="s" x="510" y="124">privilegiert, host-Netz</text>
+        <line class="ln" x1="270" y1="65" x2="376" y2="65" marker-end="url(#a2)"/>
+        <line class="ln" x1="270" y1="119" x2="376" y2="119" marker-end="url(#a2)"/>
+        <rect class="box" x="770" y="98" width="290" height="42" rx="4"/>
+        <text class="m" x="784" y="117">/home/kbus-gateway/</text>
+        <text class="s m" x="784" y="133">kbus-settings.conf · CYCLE_MS=20</text>
+        <line class="ln" x1="680" y1="119" x2="766" y2="119" marker-end="url(#a2)"/>
+        <text class="lbl" x="690" y="112">liest</text>
+        <rect class="box" x="770" y="44" width="290" height="42" rx="4"/>
+        <text class="m" x="784" y="63">/usr/lib/libdal.so*, libpackbus</text>
+        <text class="s" x="784" y="79">Bibliotheken der Firmware</text>
+        <path class="ln" d="M680,108 C720,108 730,70 766,66" marker-end="url(#a2)"/>
+        <text class="lbl" x="700" y="84">lädt</text>
+
+        <!-- LED -->
+        <rect class="box" x="20" y="170" width="250" height="56" rx="4"/>
+        <text class="t m" x="34" y="194">sh install-led.sh</text>
+        <text class="s" x="34" y="213">optional, Anwender-LEDs</text>
+        <rect class="box" x="380" y="170" width="300" height="56" rx="4"/>
+        <text class="t m" x="394" y="194">pfc-led</text>
+        <text class="s" x="394" y="213">5 s ohne Node-RED → LEDs aus</text>
+        <line class="ln" x1="270" y1="198" x2="376" y2="198" marker-end="url(#a2)"/>
+        <rect class="box" x="770" y="170" width="290" height="56" rx="4"/>
+        <text class="m" x="784" y="194">/home/pfc-led/led-dienst.sh</text>
+        <text class="s m" x="784" y="213">schreibt /sys/class/leds U1–U6</text>
+        <line class="ln" x1="680" y1="198" x2="766" y2="198" marker-end="url(#a2)"/>
+
+        <!-- Node-RED -->
+        <rect class="box" x="20" y="256" width="250" height="96" rx="4"/>
+        <text class="t m" x="34" y="280">sh install-nodered.sh</text>
+        <text class="s" x="34" y="301">sichert vorhandene flows.json</text>
+        <text class="s" x="34" y="319">installiert Paket + Dashboard</text>
+        <text class="s" x="34" y="337">trägt contextStorage ein</text>
+        <rect class="box" x="380" y="256" width="300" height="96" rx="4"/>
+        <text class="t m" x="394" y="280">nodered</text>
+        <text class="s" x="460" y="280">:1880, TZ Europe/Berlin</text>
+        <text class="s" x="394" y="301">Dashboard 1.38.0</text>
+        <text class="s" x="394" y="319">node-red-pfc-logik 1.4.0</text>
+        <text class="s" x="394" y="337">flows.json aus pfc-install</text>
+        <line class="ln" x1="270" y1="304" x2="376" y2="304" marker-end="url(#a2)"/>
+        <rect class="box" x="770" y="256" width="290" height="96" rx="4"/>
+        <text class="m" x="784" y="280">/home/nodered/data/</text>
+        <text class="s m" x="784" y="301">flows.json · settings.js</text>
+        <text class="s m" x="784" y="319">context/ (persist, Flush 5 s)</text>
+        <text class="s m" x="784" y="337">node_modules/ · package.json</text>
+        <line class="ln" x1="680" y1="304" x2="766" y2="304" marker-end="url(#a2)"/>
+        <text class="lbl" x="694" y="297">/data</text>
+
+        <!-- Internet -->
+        <rect class="ext" x="380" y="370" width="144" height="42" rx="4"/>
+        <text class="m" x="390" y="388" style="font-size:10.5px">nodered/node-red</text>
+        <text class="s m" x="390" y="404" style="font-size:10.5px">4.1.18-22 · Hub</text>
+        <rect class="ext" x="536" y="370" width="144" height="42" rx="4"/>
+        <text class="m" x="546" y="388" style="font-size:10.5px">FlowFuse Dashboard</text>
+        <text class="s m" x="546" y="404" style="font-size:10.5px">1.38.0 · npm</text>
+        <line class="lx" x1="452" y1="370" x2="452" y2="356" marker-end="url(#a2x)"/>
+        <line class="lx" x1="608" y1="370" x2="608" y2="356" marker-end="url(#a2x)"/>
+      </svg>

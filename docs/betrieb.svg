@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 430" width="1080" height="430" role="img" aria-label="Das Gateway tauscht alle 20 ms das Prozessabbild mit den KBUS-Modulen und veröffentlicht Eingänge und Modulliste über Mosquitto. Node-RED liest sie im I/O-Adapter, die Logik-Bausteine melden Ausgangswünsche, der Zyklus sammelt sie alle 100 ms und schreibt sie über Mosquitto an das Gateway. Drei Stufen schalten Ausgänge ab: Zyklus nach 500 ms ohne Eingangsdaten, Gateway-Watchdog nach 2 s ohne Schreibbefehl, Module nach 50 ms ohne Gateway.">
+<style>:root{--bg:#f4f6f4;--surface:#ffffff;--fg:#1b2420;--muted:#5b6862;--line:#c5cec9;--accent:#1d7656;--accent-soft:#e2f1ea;--warn:#b2441d;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}@media (prefers-color-scheme: dark){:root{--bg:#111614;--surface:#19201d;--fg:#e2e9e5;--muted:#93a199;--line:#34403a;--accent:#4fc79c;--accent-soft:#183229;--warn:#f0895c}}svg{color:var(--fg);font-family:var(--sans)} .bg{fill:var(--surface)}
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+.ext { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.out { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.grp { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.pfc { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+text { fill: var(--fg); font-size: 13px; }
+.t { font-weight: 600; }
+.s { font-size: 11.5px; fill: var(--muted); }
+.m { font-family: var(--mono); font-size: 11.5px; }
+.h { font-family: var(--mono); font-size: 11px; letter-spacing: .07em; fill: var(--muted); text-transform: uppercase; }
+.lbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.wl { font-size: 11px; fill: var(--warn); }
+.ln { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.la { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.lx { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.mk { fill: var(--fg); }
+.mka { fill: var(--accent); }
+.mkx { fill: var(--muted); }</style>
+<rect class="bg" x="0" y="0" width="1080" height="430" rx="8"/>
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="a3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- Module -->
+        <rect class="box" x="20" y="150" width="150" height="120" rx="4"/>
+        <text class="t" x="34" y="174">E/A-Module</text>
+        <text class="s" x="34" y="194">am KBUS, Pos. 1…n</text>
+        <text class="s" x="34" y="212">Endmodul 750-600</text>
+        <text class="wl" x="34" y="242">ohne Gateway:</text>
+        <text class="wl" x="34" y="258">nach 50 ms aus</text>
+
+        <!-- Gateway -->
+        <rect class="out" x="240" y="150" width="190" height="120" rx="4"/>
+        <text class="t m" x="254" y="174">kbus-gateway</text>
+        <text class="s" x="254" y="194">Echtzeit-Thread, 20 ms</text>
+        <text class="s" x="254" y="212">zählt Kanäle je Klasse</text>
+        <text class="wl" x="254" y="242">2 s kein Schreibbefehl:</text>
+        <text class="wl" x="254" y="258">alle Ausgänge 0</text>
+        <line class="la" x1="174" y1="190" x2="236" y2="190" marker-start="url(#a3a)" marker-end="url(#a3a)"/>
+        <text class="lbl" x="178" y="182">KBUS</text>
+        <text class="lbl" x="178" y="208">20 ms</text>
+
+        <!-- Broker -->
+        <rect class="box" x="500" y="160" width="140" height="100" rx="4"/>
+        <text class="t m" x="514" y="184">mosquitto</text>
+        <text class="s m" x="514" y="204">127.0.0.1:1883</text>
+        <line class="ln" x1="430" y1="182" x2="496" y2="182" marker-end="url(#a3)"/>
+        <text class="lbl" x="436" y="124">kbus/di/n</text>
+        <text class="lbl" x="436" y="137">kbus/ai/n</text>
+        <text class="lbl" x="436" y="150">kbus/modules</text>
+        <line class="la" x1="500" y1="238" x2="434" y2="238" marker-end="url(#a3a)"/>
+        <text class="lbl" x="436" y="284">kbus/do/all/set</text>
+        <text class="lbl" x="436" y="297">kbus/ao/all/set</text>
+
+        <!-- LED-Dienst -->
+        <rect class="box" x="500" y="340" width="140" height="70" rx="4"/>
+        <text class="t m" x="514" y="364">pfc-led</text>
+        <text class="s" x="514" y="384">LEDs U1–U6</text>
+        <line class="ln" x1="570" y1="260" x2="570" y2="336" marker-end="url(#a3)"/>
+        <text class="lbl" x="578" y="320">pfc/led/u1…6/set</text>
+
+        <!-- Node-RED -->
+        <rect class="grp" x="700" y="20" width="360" height="400" rx="6"/>
+        <text class="h" x="716" y="42">Container nodered :1880</text>
+
+        <rect class="box" x="716" y="56" width="300" height="56" rx="4"/>
+        <text class="t" x="730" y="79">Tab I/O-Adapter MQTT</text>
+        <text class="s m" x="730" y="98">→ global.io · hw · modules; LEDs</text>
+
+        <rect class="box" x="716" y="148" width="300" height="72" rx="4"/>
+        <text class="t" x="730" y="171">Logik-Tabs aus Bausteinen</text>
+        <text class="s" x="730" y="190">Eingang DI/AI → Stromstoß, UND …</text>
+        <text class="s" x="730" y="208">→ Ausgang DO/AO, LED</text>
+
+        <rect class="out" x="716" y="256" width="300" height="72" rx="4"/>
+        <text class="t" x="730" y="279">Tab PFC Zyklus · 100 ms</text>
+        <text class="s" x="730" y="298">ODER je DO, Maximum je AO</text>
+        <text class="wl" x="730" y="316">Eingänge &gt; 500 ms alt: alles aus</text>
+
+        <rect class="box" x="716" y="356" width="300" height="48" rx="4"/>
+        <text class="t" x="730" y="378">Tab Modulübersicht</text>
+        <text class="s m" x="730" y="395">/dashboard/module · Referenz</text>
+
+        <path class="ln" d="M644,182 C680,182 680,84 712,84" marker-start="url(#a3)" marker-end="url(#a3)"/>
+        <line class="ln" x1="866" y1="112" x2="866" y2="144" marker-end="url(#a3)"/>
+        <text class="lbl" x="874" y="133">Werte, Startflag</text>
+        <line class="ln" x1="866" y1="220" x2="866" y2="252" marker-end="url(#a3)"/>
+        <text class="lbl" x="874" y="241">doReq · aoReq</text>
+        <path class="la" d="M716,300 C670,300 680,238 644,238" marker-end="url(#a3a)"/>
+        <text class="lbl" x="648" y="340">Änderung</text>
+        <text class="lbl" x="648" y="353">sonst 1 s</text>
+        <polyline class="ln" points="1016,84 1040,84 1040,380 1020,380" marker-end="url(#a3)"/>
+        <text class="lbl" x="1044" y="236" transform="rotate(90 1044 236)">modules, gw</text>
+      </svg>

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 440" width="1080" height="440" role="img" aria-label="build.sh erzeugt aus drei Quellordnern und zwei Internetquellen die Flows, das Palettenpaket und zwei arm64-Images in pfc-install, die per scp auf den PFC kopiert werden.">
+<style>:root{--bg:#f4f6f4;--surface:#ffffff;--fg:#1b2420;--muted:#5b6862;--line:#c5cec9;--accent:#1d7656;--accent-soft:#e2f1ea;--warn:#b2441d;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}@media (prefers-color-scheme: dark){:root{--bg:#111614;--surface:#19201d;--fg:#e2e9e5;--muted:#93a199;--line:#34403a;--accent:#4fc79c;--accent-soft:#183229;--warn:#f0895c}}svg{color:var(--fg);font-family:var(--sans)} .bg{fill:var(--surface)}
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+.ext { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.out { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.grp { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.pfc { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+text { fill: var(--fg); font-size: 13px; }
+.t { font-weight: 600; }
+.s { font-size: 11.5px; fill: var(--muted); }
+.m { font-family: var(--mono); font-size: 11.5px; }
+.h { font-family: var(--mono); font-size: 11px; letter-spacing: .07em; fill: var(--muted); text-transform: uppercase; }
+.lbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.wl { font-size: 11px; fill: var(--warn); }
+.ln { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.la { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.lx { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.mk { fill: var(--fg); }
+.mka { fill: var(--accent); }
+.mkx { fill: var(--muted); }</style>
+<rect class="bg" x="0" y="0" width="1080" height="440" rx="8"/>
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="a1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="a1x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkx" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <text class="h" x="20" y="24">Repository · Quellen</text>
+        <text class="h" x="320" y="24">./build.sh &lt;schritt&gt;</text>
+        <text class="h" x="610" y="24">pfc-install/ · erzeugt</text>
+        <text class="h" x="900" y="24">PFC300</text>
+
+        <!-- Zeile flows -->
+        <rect class="box" x="20" y="44" width="230" height="56" rx="4"/>
+        <text class="t m" x="34" y="67">flow-src/</text>
+        <text class="s" x="34" y="87">Function-Code, Dashboard-Seite</text>
+        <rect class="box" x="320" y="44" width="220" height="56" rx="4"/>
+        <text class="t" x="334" y="67">flows</text>
+        <text class="s m" x="334" y="87">python3 build_flows.py</text>
+        <rect class="out" x="610" y="44" width="240" height="56" rx="4"/>
+        <text class="t m" x="624" y="67">flows.json</text>
+        <text class="s m" x="624" y="87">flows-modbus.json</text>
+        <line class="ln" x1="250" y1="72" x2="316" y2="72" marker-end="url(#a1)"/>
+        <line class="la" x1="540" y1="72" x2="606" y2="72" marker-end="url(#a1a)"/>
+
+        <!-- Zeile palette -->
+        <rect class="box" x="20" y="124" width="230" height="56" rx="4"/>
+        <text class="t m" x="34" y="147">node-red-pfc-logik/</text>
+        <text class="s" x="34" y="167">Bausteine PFC300 + Logik</text>
+        <rect class="box" x="320" y="124" width="220" height="56" rx="4"/>
+        <text class="t" x="334" y="147">palette</text>
+        <text class="s m" x="334" y="167">npm pack · node:22-alpine</text>
+        <rect class="out" x="610" y="124" width="240" height="56" rx="4"/>
+        <text class="t m" x="624" y="147">node-red-pfc-logik-1.4.0.tgz</text>
+        <text class="s" x="624" y="167">Node-Paket für die Palette</text>
+        <line class="ln" x1="250" y1="152" x2="316" y2="152" marker-end="url(#a1)"/>
+        <line class="la" x1="540" y1="152" x2="606" y2="152" marker-end="url(#a1a)"/>
+
+        <!-- Zeile images -->
+        <rect class="box" x="20" y="204" width="230" height="56" rx="4"/>
+        <text class="t m" x="34" y="227">build-images.sh</text>
+        <text class="s" x="34" y="247">Commit und SDK-Tag fest</text>
+        <rect class="box" x="320" y="204" width="220" height="212" rx="4"/>
+        <text class="t" x="334" y="227">images</text>
+        <text class="s" x="334" y="252">1  Gateway klonen @3553939</text>
+        <text class="s" x="334" y="276">2  WAGO-Header laden</text>
+        <text class="s" x="334" y="300">3  Header importieren</text>
+        <text class="s" x="334" y="324">4  buildx linux/arm64</text>
+        <text class="s" x="350" y="340">Cross-Compiler, kein QEMU</text>
+        <text class="s" x="334" y="364">5  Prüfung: KBUS-Zugriff</text>
+        <text class="s" x="350" y="380">(libpackbus_Push im Binary)</text>
+        <text class="s" x="334" y="404">6  docker save + SHA256SUMS</text>
+        <rect class="out" x="610" y="204" width="240" height="96" rx="4"/>
+        <text class="t m" x="624" y="227">kbus-gateway-3.5.1-arm64.tar.gz</text>
+        <text class="t m" x="624" y="251">kbus-mosquitto-arm64.tar.gz</text>
+        <text class="m" x="624" y="275">SHA256SUMS</text>
+        <line class="ln" x1="250" y1="232" x2="316" y2="232" marker-end="url(#a1)"/>
+        <line class="la" x1="540" y1="252" x2="606" y2="252" marker-end="url(#a1a)"/>
+
+        <!-- Internet-Quellen -->
+        <text class="h" x="20" y="296">beim Bauen geladen</text>
+        <rect class="ext" x="20" y="306" width="230" height="50" rx="4"/>
+        <text class="t m" x="34" y="327">pfcdiederick/mqtt-kbus-gateway</text>
+        <text class="s" x="34" y="345">GitHub · MIT · v3.5.1</text>
+        <rect class="ext" x="20" y="366" width="230" height="50" rx="4"/>
+        <text class="t m" x="34" y="387">WAGO/pfc300-firmware-sdk</text>
+        <text class="s" x="34" y="405">dal, libdbuskbuscommon · FW30</text>
+        <line class="lx" x1="250" y1="331" x2="316" y2="331" marker-end="url(#a1x)"/>
+        <text class="lbl" x="258" y="324">git</text>
+        <line class="lx" x1="250" y1="391" x2="316" y2="391" marker-end="url(#a1x)"/>
+        <text class="lbl" x="258" y="384">curl</text>
+
+        <!-- Kopieren auf den PFC -->
+        <polyline class="ln" points="850,72 875,72 875,252 850,252"/>
+        <line class="ln" x1="850" y1="152" x2="875" y2="152"/>
+        <line class="ln" x1="875" y1="162" x2="896" y2="162" marker-end="url(#a1)"/>
+        <rect class="pfc" x="900" y="44" width="160" height="256" rx="4"/>
+        <text class="t m" x="914" y="67">/root/pfc-install/</text>
+        <text class="s" x="914" y="92">+ die Install-Skripte</text>
+        <text class="s" x="914" y="110">aus dem Repository</text>
+        <text class="lbl" x="914" y="150">scp -r pfc-install</text>
+        <text class="lbl" x="914" y="166">root@PFC_IP:/root/</text>
+        <text class="s" x="914" y="206">weiter mit</text>
+        <text class="s" x="914" y="224">Schritt 2</text>
+      </svg>

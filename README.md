@@ -28,6 +28,22 @@ Getestet an einem PFC300 750-8302 mit Firmware 04.10.06(32) und bis zu 18 Module
  └──────────────────────────────────────────────────────────────────────────┘
 ```
 
+## Übersicht in Bildern
+
+**1. Bauen mit `./build.sh`** – aus den Quellen im Repository und zwei Internetquellen entstehen Flows, Palette und arm64-Images in `pfc-install/`.
+
+![Build-Prozess](docs/build.svg)
+
+**2. Installieren auf dem PFC** – drei Skripte legen vier Container an, die Daten liegen unter `/home`.
+
+![Installation auf dem PFC](docs/installation.svg)
+
+**3. Datenfluss im Betrieb** – grüner Pfad bis zur Hardware, rot die drei Abschaltstufen (Zyklus 500 ms, Gateway-Watchdog 2 s, Module 50 ms).
+
+![Datenfluss im Betrieb](docs/betrieb.svg)
+
+Alle drei Bilder mit Erläuterungen und einer Tabelle der PFC-Konfiguration: [`docs/build-und-konfiguration.html`](docs/build-und-konfiguration.html) (im Browser öffnen).
+
 ## Schnellstart
 
 Vollständige Schritt-für-Schritt-Anleitung vom PFC im Auslieferungszustand bis zur getesteten Lösung: **[ANLEITUNG.md](ANLEITUNG.md)**. Kurzfassung:
@@ -62,6 +78,7 @@ Für die Installation braucht der PFC Internet (Docker Hub, npm), im Betrieb nic
 | [`pfc-install/`](pfc-install/) | Build-Skript der Images und Installationsskripte für den PFC |
 | [`node-red-pfc-logik/`](node-red-pfc-logik/) | Node-RED-Paket mit den Logikbausteinen |
 | [`flow-src/`](flow-src/) | Quellen der Flows (Function-Nodes, Dashboard-Seite) und `build_flows.py` |
+| [`docs/`](docs/) | Übersicht als HTML-Seite und SVG-Bilder (Build, Installation, Betrieb) |
 | [`settings-ergaenzung.js`](settings-ergaenzung.js) | Kontextspeicher-Einstellung für `settings.js` (trägt `install-nodered.sh` automatisch ein) |
 
 ## Warum dieser Weg
