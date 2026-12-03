@@ -1,0 +1,14 @@
+{
+  "name": "node-red-pfc-logik",
+  "version": "1.4.0",
+  "description": "Logikbausteine für WAGO PFC300 mit kbus-gateway: DI/DO/AI/AO mit Skalierung, Stromstoß, Treppenlicht, Thermostat, Grenzwert, LED U1–U6, UND/ODER/NICHT, Verzögerung",
+  "keywords": ["node-red", "wago", "pfc300", "kbus"],
+  "license": "MIT",
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "pfc-logik": "pfc-logik.js"
+    }
+  },
+  "files": ["pfc-logik.js", "pfc-logik.html", "README.md"]
+}

@@ -1,0 +1,291 @@
+<!-- Logikbausteine PFC300: Editor-Definitionen -->
+<script type="text/javascript">
+(function () {
+    const CAT = 'PFC300';      // Ein-/Ausgänge des PFC
+    const LOG = 'Logik';       // allgemeine Bausteine, unabhängig vom PFC verwendbar
+    const chOk = function (v) { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 250; };
+    const lbl = function (fallback) { return function () { return this.name || fallback.call(this); }; };
+
+    RED.nodes.registerType('pfc-di', {
+        category: CAT, color: '#a6d96a', icon: 'font-awesome/fa-sign-in',
+        defaults: { name: { value: '' }, ch: { value: 1, required: true, validate: chOk } },
+        inputs: 0, outputs: 1, paletteLabel: 'Eingang DI',
+        label: lbl(function () { return 'DI ' + this.ch; })
+    });
+    const SIGNALS = {
+        temp: 'Temperatur, 0,1 °C/Digit (750-450, -451, -498 …)',
+        u010: '0 … 10 V (750-497, -471, -597, -564)',
+        u1010: '±10 V (750-497, -471, -597, -564)',
+        i020: '0 … 20 mA (750-471, -564)',
+        i420: '4 … 20 mA (750-471, -564)',
+        u030: '0 … 30 V (750-483)',
+        raw: 'Rohwert, mit Vorzeichen (−32768 … 32767)',
+        rawu: 'Rohwert, ohne Vorzeichen (0 … 65535)',
+        custom: 'Benutzerdefiniert (zwei Punkte)'
+    };
+    const UNIT = { temp: '°C', u010: 'V', u1010: 'V', i020: 'mA', i420: 'mA', u030: 'V', raw: '', rawu: '', custom: '' };
+    const sigDefaults = {
+        signal: { value: 'temp' },
+        r0: { value: 0 }, v0: { value: 0 }, r1: { value: 32767 }, v1: { value: 100 }, unit: { value: '' }
+    };
+    window.pfcSignalPrepare = function (withTemp) {
+        const sel = $('#node-input-signal');
+        sel.empty();
+        Object.keys(SIGNALS).forEach(function (k) {
+            if (k === 'temp' && !withTemp) return;
+            $('<option>').val(k).text(SIGNALS[k]).appendTo(sel);
+        });
+        const node = this;
+        sel.val(node.signal && (withTemp || node.signal !== 'temp') ? node.signal : (withTemp ? 'temp' : 'u010'));
+        const upd = function () { $('.pfc-custom-row').toggle(sel.val() === 'custom'); };
+        sel.on('change', upd); upd();
+    };
+    const sigText = function (n) { return n.signal === 'custom' ? (n.unit || 'skaliert') : UNIT[n.signal] || 'roh'; };
+
+    RED.nodes.registerType('pfc-ai', {
+        category: CAT, color: '#a6d96a', icon: 'font-awesome/fa-thermometer-half',
+        defaults: Object.assign({ name: { value: '' }, ch: { value: 1, required: true, validate: chOk },
+                                  decimals: { value: '' }, deadband: { value: 0 } }, sigDefaults),
+        inputs: 0, outputs: 1, paletteLabel: 'Eingang AI',
+        label: lbl(function () { return 'AI ' + this.ch + ' [' + sigText(this) + ']'; }),
+        oneditprepare: function () { window.pfcSignalPrepare.call(this, true); }
+    });
+    RED.nodes.registerType('pfc-ao', {
+        category: CAT, color: '#fdae61', icon: 'font-awesome/fa-sliders', align: 'right',
+        defaults: Object.assign({ name: { value: '' }, ch: { value: 1, required: true, validate: chOk } },
+                                sigDefaults, { signal: { value: 'u010' } }),
+        inputs: 1, outputs: 0, paletteLabel: 'Ausgang AO',
+        label: lbl(function () { return 'AO ' + this.ch + ' [' + sigText(this) + ']'; }),
+        oneditprepare: function () { window.pfcSignalPrepare.call(this, false); }
+    });
+    RED.nodes.registerType('pfc-led', {
+        category: CAT, color: '#fdae61', icon: 'font-awesome/fa-circle', align: 'right',
+        defaults: {
+            name: { value: '' },
+            led: { value: 1, required: true, validate: function (v) { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 6; } },
+            onColor: { value: 'gruen' }, onBlink: { value: false },
+            offColor: { value: 'aus' }, offBlink: { value: false },
+            ms: { value: 500, validate: RED.validators.number() }
+        },
+        inputs: 1, outputs: 0, paletteLabel: 'LED U1–U6',
+        label: lbl(function () { return 'LED U' + this.led; })
+    });
+    RED.nodes.registerType('pfc-limit', {
+        category: LOG, color: '#abd9e9', icon: 'font-awesome/fa-tachometer',
+        defaults: {
+            name: { value: '' }, op: { value: 'above' },
+            limit: { value: 0, required: true, validate: RED.validators.number() },
+            hyst: { value: 0, required: true, validate: RED.validators.number() }
+        },
+        inputs: 1, outputs: 1, paletteLabel: 'Grenzwert',
+        label: lbl(function () { return (this.op === 'below' ? '< ' : '> ') + this.limit; })
+    });
+    RED.nodes.registerType('pfc-do', {
+        category: CAT, color: '#fdae61', icon: 'font-awesome/fa-sign-out', align: 'right',
+        defaults: { name: { value: '' }, ch: { value: 1, required: true, validate: chOk } },
+        inputs: 1, outputs: 0, paletteLabel: 'Ausgang DO',
+        label: lbl(function () { return 'DO ' + this.ch; })
+    });
+    RED.nodes.registerType('pfc-toggle', {
+        category: LOG, color: '#abd9e9', icon: 'font-awesome/fa-toggle-on',
+        defaults: { name: { value: '' } },
+        inputs: 1, outputs: 1, paletteLabel: 'Stromstoß',
+        label: lbl(function () { return 'Stromstoß'; })
+    });
+    RED.nodes.registerType('pfc-staircase', {
+        category: LOG, color: '#abd9e9', icon: 'font-awesome/fa-lightbulb-o',
+        defaults: { name: { value: '' }, time: { value: 120, required: true, validate: RED.validators.number() } },
+        inputs: 1, outputs: 1, paletteLabel: 'Treppenlicht',
+        label: lbl(function () { return 'Treppenlicht ' + this.time + ' s'; })
+    });
+    RED.nodes.registerType('pfc-thermostat', {
+        category: LOG, color: '#abd9e9', icon: 'font-awesome/fa-fire',
+        defaults: {
+            name: { value: '' },
+            setpoint: { value: 21.0, required: true, validate: RED.validators.number() },
+            hyst: { value: 0.5, required: true, validate: RED.validators.number() },
+            mode: { value: 'heat' }
+        },
+        inputs: 1, outputs: 1, paletteLabel: 'Thermostat',
+        label: lbl(function () { return (this.mode === 'cool' ? 'Kühlen ' : 'Heizen ') + this.setpoint + ' °C'; })
+    });
+    RED.nodes.registerType('pfc-and', {
+        category: LOG, color: '#d9d9d9', icon: 'font-awesome/fa-code-fork',
+        defaults: { name: { value: '' }, inputs: { value: 2, required: true, validate: RED.validators.number() } },
+        inputs: 1, outputs: 1, paletteLabel: 'UND',
+        label: lbl(function () { return 'UND (' + this.inputs + ')'; })
+    });
+    RED.nodes.registerType('pfc-or', {
+        category: LOG, color: '#d9d9d9', icon: 'font-awesome/fa-code-fork',
+        defaults: { name: { value: '' }, inputs: { value: 2, required: true, validate: RED.validators.number() } },
+        inputs: 1, outputs: 1, paletteLabel: 'ODER',
+        label: lbl(function () { return 'ODER (' + this.inputs + ')'; })
+    });
+    RED.nodes.registerType('pfc-not', {
+        category: LOG, color: '#d9d9d9', icon: 'font-awesome/fa-exchange',
+        defaults: { name: { value: '' } },
+        inputs: 1, outputs: 1, paletteLabel: 'NICHT',
+        label: lbl(function () { return 'NICHT'; })
+    });
+    RED.nodes.registerType('pfc-delay', {
+        category: LOG, color: '#abd9e9', icon: 'font-awesome/fa-clock-o',
+        defaults: {
+            name: { value: '' },
+            time: { value: 5, required: true, validate: RED.validators.number() },
+            mode: { value: 'on' }
+        },
+        inputs: 1, outputs: 1, paletteLabel: 'Verzögerung',
+        label: lbl(function () { return (this.mode === 'off' ? 'Aus-' : 'Ein-') + 'Verz. ' + this.time + ' s'; })
+    });
+})();
+</script>
+
+<!-- ======================= Edit-Dialoge ======================= -->
+<script type="text/html" data-template-name="pfc-di">
+    <div class="form-row"><label for="node-input-ch"><i class="fa fa-hashtag"></i> DI-Nr.</label><input type="number" id="node-input-ch" min="1" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="z. B. Taster Flur"></div>
+</script>
+<script type="text/html" data-template-name="pfc-ai">
+    <div class="form-row"><label for="node-input-ch"><i class="fa fa-hashtag"></i> AI-Nr.</label><input type="number" id="node-input-ch" min="1" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-signal"><i class="fa fa-line-chart"></i> Signalart</label><select id="node-input-signal" style="width:70%"></select></div>
+    <div class="form-row pfc-custom-row"><label>Punkt 1</label>roh <input type="number" id="node-input-r0" style="width:90px"> = Wert <input type="number" id="node-input-v0" step="any" style="width:90px"></div>
+    <div class="form-row pfc-custom-row"><label>Punkt 2</label>roh <input type="number" id="node-input-r1" style="width:90px"> = Wert <input type="number" id="node-input-v1" step="any" style="width:90px"></div>
+    <div class="form-row pfc-custom-row"><label for="node-input-unit">Einheit</label><input type="text" id="node-input-unit" style="width:90px" placeholder="z. B. bar"></div>
+    <div class="form-row"><label for="node-input-decimals"><i class="fa fa-dot-circle-o"></i> Nachkomma</label><input type="number" id="node-input-decimals" min="0" max="6" style="width:80px" placeholder="auto"></div>
+    <div class="form-row"><label for="node-input-deadband"><i class="fa fa-arrows-h"></i> Totband</label><input type="number" id="node-input-deadband" min="0" step="any" style="width:80px"> <span style="color:#888">0 = jede Änderung senden</span></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="z. B. Fühler Büro"></div>
+</script>
+<script type="text/html" data-template-name="pfc-ao">
+    <div class="form-row"><label for="node-input-ch"><i class="fa fa-hashtag"></i> AO-Nr.</label><input type="number" id="node-input-ch" min="1" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-signal"><i class="fa fa-line-chart"></i> Signalart</label><select id="node-input-signal" style="width:70%"></select></div>
+    <div class="form-row pfc-custom-row"><label>Punkt 1</label>roh <input type="number" id="node-input-r0" style="width:90px"> = Wert <input type="number" id="node-input-v0" step="any" style="width:90px"></div>
+    <div class="form-row pfc-custom-row"><label>Punkt 2</label>roh <input type="number" id="node-input-r1" style="width:90px"> = Wert <input type="number" id="node-input-v1" step="any" style="width:90px"></div>
+    <div class="form-row pfc-custom-row"><label for="node-input-unit">Einheit</label><input type="text" id="node-input-unit" style="width:90px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="z. B. Ventil Heizkreis"></div>
+</script>
+<script type="text/html" data-template-name="pfc-led">
+    <div class="form-row"><label for="node-input-led"><i class="fa fa-circle"></i> LED</label>
+        <select id="node-input-led" style="width:100px"><option value="1">U1</option><option value="2">U2</option><option value="3">U3</option><option value="4">U4</option><option value="5">U5</option><option value="6">U6</option></select></div>
+    <div class="form-row"><label for="node-input-onColor"><i class="fa fa-toggle-on"></i> bei EIN</label>
+        <select id="node-input-onColor" style="width:110px"><option value="gruen">grün</option><option value="rot">rot</option><option value="gelb">gelb</option><option value="aus">aus</option></select>
+        <label for="node-input-onBlink" style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-onBlink" style="width:auto"> blinkt</label></div>
+    <div class="form-row"><label for="node-input-offColor"><i class="fa fa-toggle-off"></i> bei AUS</label>
+        <select id="node-input-offColor" style="width:110px"><option value="aus">aus</option><option value="gruen">grün</option><option value="rot">rot</option><option value="gelb">gelb</option></select>
+        <label for="node-input-offBlink" style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-offBlink" style="width:auto"> blinkt</label></div>
+    <div class="form-row"><label for="node-input-ms"><i class="fa fa-clock-o"></i> Blinktakt (ms)</label><input type="number" id="node-input-ms" min="50" style="width:100px"> <span style="color:#888">je Ein- und Auszeit</span></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="pfc-led">
+    <p>Schaltet eine der Anwender-LEDs <b>U1…U6</b> auf der Front des PFC300 (zweifarbig rot/grün, gelb = beide).</p>
+    <p>Eingang <code>payload</code> true/false → Farbe „bei EIN“ bzw. „bei AUS“. Alternativ ein direkter Befehl als Text:
+       <code>aus</code>, <code>gruen</code>, <code>rot</code>, <code>gelb</code>, mit Blinken z. B. <code>rot:blink</code> oder <code>gelb:blink:200</code>.</p>
+    <p>Voraussetzung ist der LED-Dienst <code>pfc-led</code> auf dem PFC (<code>install-led.sh</code>). Fällt Node-RED aus, schaltet er alle Anwender-LEDs nach 5 s aus.</p>
+    <p>Pro LED nur <b>einen</b> Baustein verwenden. Bei mehreren gilt der zuletzt geänderte. Die System-LEDs (SYS, RUN, IO, MS, NS, TRM) sind nicht steuerbar.</p>
+</script>
+<script type="text/html" data-template-name="pfc-limit">
+    <div class="form-row"><label for="node-input-op"><i class="fa fa-random"></i> EIN wenn</label>
+        <select id="node-input-op" style="width:200px"><option value="above">Wert über Grenzwert</option><option value="below">Wert unter Grenzwert</option></select></div>
+    <div class="form-row"><label for="node-input-limit"><i class="fa fa-tachometer"></i> Grenzwert</label><input type="number" id="node-input-limit" step="any" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-hyst"><i class="fa fa-arrows-v"></i> Hysterese</label><input type="number" id="node-input-hyst" step="any" min="0" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-do">
+    <div class="form-row"><label for="node-input-ch"><i class="fa fa-hashtag"></i> DO-Nr.</label><input type="number" id="node-input-ch" min="1" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="z. B. Licht Flur"></div>
+</script>
+<script type="text/html" data-template-name="pfc-toggle">
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-staircase">
+    <div class="form-row"><label for="node-input-time"><i class="fa fa-clock-o"></i> Laufzeit (s)</label><input type="number" id="node-input-time" min="1" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-thermostat">
+    <div class="form-row"><label for="node-input-setpoint"><i class="fa fa-thermometer-half"></i> Sollwert (°C)</label><input type="number" id="node-input-setpoint" step="0.1" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-hyst"><i class="fa fa-arrows-v"></i> Hysterese (K)</label><input type="number" id="node-input-hyst" step="0.1" min="0.1" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-mode"><i class="fa fa-fire"></i> Betrieb</label>
+        <select id="node-input-mode" style="width:150px"><option value="heat">Heizen</option><option value="cool">Kühlen</option></select></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-and">
+    <div class="form-row"><label for="node-input-inputs"><i class="fa fa-sign-in"></i> Eingänge</label><input type="number" id="node-input-inputs" min="2" max="16" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-or">
+    <div class="form-row"><label for="node-input-inputs"><i class="fa fa-sign-in"></i> Eingänge</label><input type="number" id="node-input-inputs" min="2" max="16" style="width:80px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-not">
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-template-name="pfc-delay">
+    <div class="form-row"><label for="node-input-mode"><i class="fa fa-random"></i> Art</label>
+        <select id="node-input-mode" style="width:200px"><option value="on">Einschaltverzögerung</option><option value="off">Ausschaltverzögerung</option></select></div>
+    <div class="form-row"><label for="node-input-time"><i class="fa fa-clock-o"></i> Zeit (s)</label><input type="number" id="node-input-time" min="0" step="0.1" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<!-- ======================= Hilfe (Seitenleiste) ======================= -->
+<script type="text/html" data-help-name="pfc-di">
+    <p>Digitaleingang des KBUS.</p>
+    <h3>Ausgang</h3>
+    <dl class="message-properties"><dt>payload <span class="property-type">boolean</span></dt><dd>Zustand des Eingangs, nur bei Änderung</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>Name des Bausteins bzw. <code>DIn</code></dd></dl>
+    <p>Liest das Eingangsabbild alle 50 ms. Sind die I/O-Daten älter als 500 ms, sendet der Baustein nichts. Der Zyklus schaltet dann alle Ausgänge ab.</p>
+</script>
+<script type="text/html" data-help-name="pfc-ai">
+    <p>Analogeingang des KBUS. Sendet den <b>skalierten Wert</b> bei Änderung (alle 200 ms geprüft).</p>
+    <dl class="message-properties"><dt>payload <span class="property-type">number | null</span></dt><dd>Wert in der Einheit der Signalart</dd>
+    <dt>unit <span class="property-type">string</span></dt><dd>Einheit (°C, V, mA …)</dd>
+    <dt>channel <span class="property-type">number</span></dt><dd>AI-Nummer</dd></dl>
+    <h3>Signalarten</h3>
+    <ul><li><b>Temperatur</b>: 1 Digit = 0,1 °C, Standardformat der RTD- und Thermoelement-Module (750-450, -451, -498). 32767/−32768 = Fühlerfehler → <code>null</code>. Bei Widerstandsfühler-Modulen (750-450, -451, -461, -464) zusätzlich ab 850,0 °C (Bereichsende = offener Eingang / Drahtbruch) → <code>null</code>; das Modul wird über die Modulliste des Gateways erkannt (nur MQTT-Adapter).</li>
+        <li><b>0…10 V, ±10 V, 0…20 mA, 4…20 mA, 0…30 V</b>: Messbereichsendwert = Rohwert 32767.</li>
+        <li><b>Benutzerdefiniert</b>: Gerade durch zwei Punkte (Rohwert → Wert), z. B. 0 → 0 bar und 32767 → 10 bar.</li></ul>
+    <p>Welcher Messbereich bzw. Sensortyp im Modul eingestellt ist (z. B. Pt100/Pt1000, Thermoelement Typ K, 0–10 V/4–20 mA beim 750-471), wird <b>im Modul</b> mit WAGO-I/O-CHECK festgelegt. Die Signalart hier muss dazu passen.</p>
+    <p>Ohne gültige I/O-Daten oder bei nicht vorhandenem Kanal: <code>payload = null</code>.</p>
+</script>
+<script type="text/html" data-help-name="pfc-ao">
+    <p>Analogausgang des KBUS (750-564, 750-597 …). <code>payload</code> = Wert in der Einheit der Signalart, wird in den Rohwert umgerechnet und auf den Bereich begrenzt.</p>
+    <p>Bis zum ersten Wert und bei gestörten I/O-Daten gibt der Ausgang <b>Rohwert 0</b> aus. Je nach Signalart ist das 0 V, 0 mA oder 4 mA. Der Watchdog des Gateways setzt bei Ausfall von Node-RED ebenfalls 0.</p>
+    <p>Pro AO nur <b>einen</b> Baustein verwenden. Bei mehreren gilt der größte Rohwert.</p>
+</script>
+<script type="text/html" data-help-name="pfc-limit">
+    <p>Grenzwertschalter für Analogwerte (z. B. vom <b>Eingang AI</b>).</p>
+    <ul><li><b>Wert über Grenzwert</b>: EIN wenn Wert &gt; Grenzwert, AUS wenn Wert ≤ Grenzwert − Hysterese.</li>
+        <li><b>Wert unter Grenzwert</b>: EIN wenn Wert &lt; Grenzwert, AUS wenn Wert ≥ Grenzwert + Hysterese.</li>
+        <li>Kein Messwert (<code>null</code>): AUS.</li></ul>
+</script>
+<script type="text/html" data-help-name="pfc-do">
+    <p>Digitalausgang des KBUS. <code>payload</code> true/1/"on" = EIN, sonst AUS.</p>
+    <p>Mehrere Bausteine oder Dashboard-Plätze auf demselben DO werden ODER-verknüpft. Ohne gültige Eingangsdaten schaltet der Zyklus alle Ausgänge ab. Fällt Node-RED aus, schaltet der Watchdog des Gateways nach 2 s ab.</p>
+</script>
+<script type="text/html" data-help-name="pfc-toggle">
+    <p>Stromstoßschalter: Jede steigende Flanke am Eingang (AUS→EIN) schaltet den Ausgang um.</p>
+    <p>Der Zustand wird im Kontextspeicher <code>persist</code> gespeichert und nach einem Neustart wiederhergestellt. <code>msg.topic = "reset"</code> setzt ihn auf AUS.</p>
+    <p>Startschutz: Der <b>Startwert</b> eines Eingangs (erster Wert eines <b>Eingang DI</b> nach dem Start, <code>msg.init = true</code>) gilt nicht als Flanke. Ein beim Einschalten gedrückter Taster schaltet also nicht um. Nachrichten von <code>inject</code>, <code>ui-button</code> usw. lösen sofort aus.</p>
+</script>
+<script type="text/html" data-help-name="pfc-staircase">
+    <p>Treppenlicht: Eine steigende Flanke schaltet für die Laufzeit EIN. Eine weitere Flanke startet die Zeit neu (nachtriggerbar).</p>
+    <p>Startschutz wie beim Stromstoß: Der Startwert eines Eingang-DI zählt nicht als Flanke, <code>inject</code>/<code>ui-button</code> lösen sofort aus.</p>
+</script>
+<script type="text/html" data-help-name="pfc-thermostat">
+    <p>Zweipunktregler. Eingang: Temperatur in °C, z. B. vom Baustein <b>Eingang AI</b> mit Signalart „Temperatur“.</p>
+    <ul><li><b>Heizen</b>: EIN unter Soll − Hysterese, AUS ab Soll.</li>
+        <li><b>Kühlen</b>: EIN über Soll + Hysterese, AUS ab Soll.</li>
+        <li>Kein Messwert (<code>null</code>): AUS.</li></ul>
+</script>
+<script type="text/html" data-help-name="pfc-and">
+    <p>UND-Verknüpfung für beliebige Quellen (PFC-Eingänge, <code>inject</code>, Dashboard, MQTT …). Die Eingänge werden über <code>msg.topic</code> unterschieden. Alle PFC-Bausteine setzen dafür ihren Namen. Ohne Namen wird die Node-ID verwendet; zwei Bausteine mit gleichem Namen an einem Gatter zählen als ein Eingang.</p>
+    <p><b>Eingänge</b> = Anzahl der angeschlossenen Signale. Solange nicht alle gemeldet haben, zählen fehlende als AUS.</p>
+</script>
+<script type="text/html" data-help-name="pfc-or">
+    <p>ODER-Verknüpfung, Eingänge über <code>msg.topic</code> unterschieden (siehe UND).</p>
+</script>
+<script type="text/html" data-help-name="pfc-not">
+    <p>Invertiert den Eingang.</p>
+</script>
+<script type="text/html" data-help-name="pfc-delay">
+    <p><b>Einschaltverzögerung</b>: Der Ausgang geht EIN, wenn der Eingang die eingestellte Zeit ununterbrochen EIN war. AUS sofort.</p>
+    <p><b>Ausschaltverzögerung</b>: Der Ausgang geht sofort EIN und erst die eingestellte Zeit nach dem Abfallen des Eingangs AUS.</p>
+</script>

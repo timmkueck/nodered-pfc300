@@ -1,0 +1,11 @@
+# Erzeugt von build.sh – nicht einchecken
+/build/
+/pfc-install/*.tar.gz
+/pfc-install/*.tgz
+/pfc-install/SHA256SUMS
+/pfc-install/flows.json
+/pfc-install/flows-modbus.json
+flow-src/__pycache__/
+
+# Eigene Sicherungen eines Geräts (enthalten Flows, Zustände, settings.js)
+/backup-pfc/
