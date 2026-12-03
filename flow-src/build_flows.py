@@ -124,8 +124,10 @@ def blk(id, typ, x, y, wires, **kw):
     n.update(kw)
     return n
 example = [
-    {"id": TAB_G, "type": "tab", "label": "Logik grafisch (Beispiel)", "disabled": False,
-     "info": "Logik aus Bausteinen der Palette 'PFC300' (Paket node-red-pfc-logik).\n"
+    {"id": TAB_G, "type": "tab", "label": "Logik grafisch (Beispiel)", "disabled": True,   # bewusst aktivieren: schaltet echte Ausgänge
+     "info": "BEISPIEL, ab Werk deaktiviert. Aktivieren: Doppelklick auf den Tab-Reiter → Aktiviert, dann Deploy.\n"
+             "Achtung: schaltet dann echte Ausgänge (DO 1, DO 4) abhängig von DI 3 und DI 4.\n"
+             "Logik aus Bausteinen der Palette 'PFC300' (Paket node-red-pfc-logik).\n"
              "Mehrere Bausteine auf demselben DO werden ODER-verknüpft."},
     comment("cm_g1", TAB_G, "Beispiel: Bausteine aus den Paletten PFC300 und Logik ziehen und verdrahten, dann Deploy",
             "Eingänge (grün) → Funktionsbausteine (blau/grau) → Ausgänge (orange).\n"
@@ -149,7 +151,8 @@ def write(path, data):
 # 1) Gesamtfassung: beide Adapter (Modbus aktiv, MQTT deaktiviert) + Beispiel
 write(OUT, nodes + example)
 
-# 2) PFC-Fassung: nur MQTT-Adapter, Kanalzahlen des Laboraufbaus, Beispiel
+# 2) PFC-Fassung: nur MQTT-Adapter, Beispiel. Kanalzahlen hier nur Startwerte bis zur ersten
+#    Modulliste des Gateways (kbus/modules), danach übernimmt der Flow die erkannten Werte.
 if len(sys.argv) > 2:
     hw = {"DI": 4, "DO": 4, "AI": 0}
     pfc = []

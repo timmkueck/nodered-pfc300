@@ -103,7 +103,7 @@ Von `build.sh` erzeugt (nicht im Repository, siehe `.gitignore`):
 |---|---|
 | `kbus-gateway-3.5.1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
 | `node-red-pfc-logik-1.4.0.tgz` | Node-Paket mit den Logikbausteinen |
-| `flows.json` | Flow für den PFC (MQTT-Adapter, Kanalzahlen 4 DI / 4 DO / 0 AI, Beispiel-Tab grafische Logik) |
+| `flows.json` | Flow für den PFC (MQTT-Adapter, Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways, Beispiel-Tab grafische Logik ab Werk deaktiviert) |
 | `flows-modbus.json` | Gesamtfassung mit zusätzlichem Modbus-Adapter (für Weg 1/2/4 in Abschnitt 14) |
 
 ---
@@ -619,7 +619,7 @@ Hinweise:
 
 ### 9.1 Kanalzahlen im Flow vorab setzen
 
-`pfc-install/flows.json` ist auf **4 DI, 4 DO, 0 AI** eingestellt. Bei anderem Aufbau entweder nach der Installation im Editor ändern (8.3, Schritt 6) oder vorher in der Datei:
+`pfc-install/flows.json` startet mit **4 DI, 4 DO, 0 AI**. Mit dem MQTT-Adapter ersetzt der Flow diese Startwerte nach dem Start automatisch durch die vom Gateway erkannten Kanalzahlen (8.3, Schritt 6), Anpassen ist dann **nicht nötig**. Nur für den Modbus-Adapter die Werte im Editor (Node „Hardware“) oder vorher in der Datei setzen:
 
 **(Rechner)** nach `./build.sh flows`, Beispiel für 16 DI, 8 DO und 2 AI:
 
@@ -683,7 +683,7 @@ Im Browser:
 |---|---|
 | **PFC Zyklus** | Node „Hardware“ (Kanalzahlen bis zur ersten Modulliste) · „Takt 100 ms“ → „Zyklus (Ausgänge)“: sammelt `global.doReq`/`aoReq` der Bausteine, schaltet ohne gültige Eingangsdaten alles ab, sendet an den Adapter. **Nicht ändern.** |
 | **Modulübersicht** | Seite `/dashboard/module` (8.7) |
-| **Logik grafisch (Beispiel)** | Beispiel-Logik aus Bausteinen (11.1), darf geändert oder gelöscht werden |
+| **Logik grafisch (Beispiel)** | Beispiel-Logik aus Bausteinen (11.1), **ab Werk deaktiviert**, darf aktiviert, geändert oder gelöscht werden |
 | **I/O-Adapter MQTT (kbus-gateway)** | `mqtt in kbus/#` → Eingänge in `global.io`, Modulliste → Kanalzahlen · Gültigkeit nur bei `kbus/status online` und verbundenem Broker · Ausgänge als `kbus/do/all/set` und `kbus/ao/all/set` (bei Änderung sofort, sonst jede Sekunde) · LED-Befehle `pfc/led/u<n>/set` |
 
 Verhalten bei Störungen:
@@ -757,7 +757,7 @@ Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des 
 4. Ausgang eines Bausteins (rechter Punkt) auf den Eingang des nächsten (linker Punkt) ziehen. Ein Ausgang darf an mehrere Bausteine gehen.
 5. **Übernahme (deploy)** oben rechts. Die Logik läuft sofort. Unter jedem Baustein zeigt der Status den aktuellen Zustand (EIN/AUS, Temperatur, „läuft nach“ …).
 
-**Beispiel-Tab** (im Flow enthalten):
+**Beispiel-Tab** (im Flow enthalten, **ab Werk deaktiviert**, weil er sonst an einer neuen Anlage echte Ausgänge schaltet, sobald DI 3 oder DI 4 verdrahtet sind):
 
 ```
  [Eingang DI 3 "Taster 3"] ──┬──► [Stromstoß "Stromstoß 1"] ──┬──► [Ausgang DO 4 "Licht 4"]
@@ -769,7 +769,7 @@ Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des 
 - Taster 3 schaltet Licht 4 um. LED U1 leuchtet grün, solange Licht 4 an ist.
 - Sind Taster 3 **und** 4 gedrückt, läuft der Lüfter, nach dem Loslassen noch 5 s weiter.
 
-Wird das Beispiel nicht gebraucht: Tab löschen oder deaktivieren (Doppelklick auf den Tab-Reiter → „Deaktiviert“), dann deploy.
+Ausprobieren: Kanalnummern an den eigenen Aufbau anpassen, dann Doppelklick auf den Tab-Reiter → Schalter **„Aktiviert“**, dann deploy. Wird das Beispiel nicht gebraucht: Tab löschen.
 
 **Regeln und Hinweise**
 
@@ -815,7 +815,7 @@ Baustein "LED U1–U6" → global.ledReq → Node "LEDs U1–U6 senden" (MQTT-Ad
 cd /root/pfc-install && sh install-led.sh
 ```
 
-Handtest **(PFC)**: U2 blinkt grün. Läuft Node-RED, bleibt das so, weil der Beispiel-Flow nur U1 nutzt. Läuft Node-RED nicht, geht U2 nach 5 s wieder aus (sicherer Zustand).
+Handtest **(PFC)**: U2 blinkt grün. Läuft Node-RED, bleibt das so, weil der (aktivierte) Beispiel-Flow nur U1 nutzt. Läuft Node-RED nicht, geht U2 nach 5 s wieder aus (sicherer Zustand).
 
 ```bash
 mosquitto_pub -t pfc/led/u2/set -m gruen:blink
