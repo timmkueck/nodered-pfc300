@@ -38,6 +38,17 @@ if (msg.topic === 'kbus/modules') {
     node.status({ fill: 'blue', shape: 'dot', text: `${mods.length} Module: ${hw.DI} DI, ${hw.DO} DO, ${hw.AI} AI, ${hw.AO} AO` });
     return null;
 }
+if (parts[1] === 'module' && parts[3] === 'reg' && parts[4] === 'value') {   // Antwort auf "AO-Status abfragen"
+    let r;
+    try { r = JSON.parse(msg.payload); } catch (e) { return null; }
+    if (!r || r.id !== 'st' || r.register !== 6) return null;
+    const st = global.get('aoStatus') || {};
+    const pos = parts[2];
+    st[pos] = st[pos] || {};
+    st[pos][r.table] = r.ok ? { v: r.value, ts: Date.now() } : { err: String(r.error || 'Lesefehler'), ts: Date.now() };
+    global.set('aoStatus', st);
+    return null;
+}
 const n = parseInt(parts[2], 10);
 if (!(n >= 1) || parts.length !== 3) return null;   // z. B. kbus/di/all, kbus/do/3/set, kbus/ai/1/status
 const p = String(msg.payload);

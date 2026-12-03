@@ -74,6 +74,8 @@ nodes = [
     fn("fn_mq_write", TAB_Q, "kbus/do/all/set", r("mq_write.js"), 310, 260, [["mq_out"]]),
     inject("in_mq_led", TAB_Q, "Takt 0,5 s", 120, 320, [["fn_mq_led"]], repeat="0.5", once=True, delay=2),
     fn("fn_mq_led", TAB_Q, "LEDs U1–U6 senden", r("mq_led.js"), 310, 320, [["mq_out"]]),
+    inject("in_mq_reg", TAB_Q, "Takt 250 ms", 120, 380, [["fn_mq_reg"]], repeat="0.25", once=True, delay=5),
+    fn("fn_mq_reg", TAB_Q, "AO-Status abfragen (Register 6)", r("mq_regpoll.js"), 330, 380, [["mq_out"]]),
     {"id": "mq_out", "type": "mqtt out", "z": TAB_Q, "name": "", "topic": "", "qos": "", "retain": "",
      "respTopic": "", "contentType": "", "userProps": "", "correl": "", "expiry": "", "broker": BROKER,
      "x": 500, "y": 260, "wires": []},

@@ -2,6 +2,10 @@
   <div class="mod" v-if="p">
     <div :class="['sum', p.summary.level]">{{ p.summary.text }}</div>
 
+    <div v-if="p.diag && p.diag.length" class="sum bad">
+      Moduldiagnose: <div v-for="d in p.diag" :key="d">{{ d }}</div>
+    </div>
+
     <div :class="['io', p.io.ok ? 'okc' : 'badc']">
       I/O {{ p.io.ok ? 'OK' : 'GESTÖRT → alle Ausgänge aus' }}
       <span v-if="!p.io.aiOk"> · Analogwerte ungültig</span>
@@ -41,6 +45,7 @@
             <span v-for="c in r.do" :key="'o' + c.n" :class="['bit', 'out', { on: c.v }]" :title="'DO ' + c.n">{{ c.n }}</span>
             <div v-for="c in r.ai" :key="'a' + c.n">AI {{ c.n }}: {{ c.txt }}</div>
             <div v-for="c in r.ao" :key="'q' + c.n">AO {{ c.n }}: {{ c.txt }}</div>
+            <div v-if="r.diag" :class="['diag', r.diag.level]">{{ r.diag.text }}</div>
           </td>
           <td><b>{{ checkText(r.check) }}</b><div v-if="r.refText" class="sub">Referenz: {{ r.refText }}</div></td>
         </tr>
@@ -57,6 +62,8 @@
       und erscheinen nicht oder ohne Kanäle. Digitale Module meldet der KBUS nur mit Kanalzahl, nicht mit Bestellnummer:
       die Bestellnummer in der Notizspalte eintragen, sie wird gespeichert.
       DO/AO-Werte sind die Rückmeldung des Gateways (was am Modul ausgegeben wird).
+      Bei Analogausgangsmodulen liest das Gateway reihum das Statusregister jedes Kanals (Diagnose, z. B. fehlende 24-V-Feldversorgung
+      beim 750-597 = rote LED 9, Drahtbruch beim 750-564); Aktualisierung etwa alle 3 s.
     </p>
   </div>
   <div v-else>warte auf Daten …</div>
@@ -99,5 +106,6 @@ input[type=text] { width: 120px; }
 .bit { display: inline-block; min-width: 22px; text-align: center; border: 1px solid #aaa; border-radius: 3px; font-size: 11px; background: #eee; margin: 1px; }
 .bit.out { border-style: dashed; }
 .bit.on { background: #43a047; color: #fff; border-color: #2e7d32; }
+.diag { font-size: 12px; margin-top: 2px; } .diag.ok { color: #1b7f2a; } .diag.bad { color: #c62828; font-weight: 600; } .diag.grey { color: #777; }
 .hint { color: #666; font-size: 12px; margin-top: 10px; }
 </style>
