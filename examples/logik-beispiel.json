@@ -1,0 +1,126 @@
+[
+  {
+    "id": "t_logik_grafisch",
+    "type": "tab",
+    "label": "Logik grafisch (Beispiel)",
+    "disabled": true,
+    "info": "BEISPIEL, ab Werk deaktiviert. Aktivieren: Doppelklick auf den Tab-Reiter → Aktiviert, dann Deploy.\nAchtung: schaltet dann echte Ausgänge (DO 1, DO 4) abhängig von DI 3 und DI 4.\nLogik aus Bausteinen der Palette 'PFC300' (Paket node-red-pfc-logik).\nMehrere Bausteine auf demselben DO werden ODER-verknüpft."
+  },
+  {
+    "id": "cm_g1",
+    "type": "comment",
+    "z": "t_logik_grafisch",
+    "name": "Beispiel: Bausteine aus den Paletten PFC300 und Logik ziehen und verdrahten, dann Deploy",
+    "info": "Eingänge (grün) → Funktionsbausteine (blau/grau) → Ausgänge (orange).\nGatter (UND/ODER) unterscheiden ihre Eingänge über msg.topic = Name des Bausteins.",
+    "x": 330,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "g_di3",
+    "type": "pfc-di",
+    "z": "t_logik_grafisch",
+    "name": "Taster 3",
+    "x": 120,
+    "y": 120,
+    "wires": [
+      [
+        "g_tog",
+        "g_and"
+      ]
+    ],
+    "ch": 3
+  },
+  {
+    "id": "g_di4",
+    "type": "pfc-di",
+    "z": "t_logik_grafisch",
+    "name": "Taster 4",
+    "x": 120,
+    "y": 200,
+    "wires": [
+      [
+        "g_and"
+      ]
+    ],
+    "ch": 4
+  },
+  {
+    "id": "g_tog",
+    "type": "pfc-toggle",
+    "z": "t_logik_grafisch",
+    "name": "Stromstoß 1",
+    "x": 320,
+    "y": 120,
+    "wires": [
+      [
+        "g_do4",
+        "g_led1"
+      ]
+    ]
+  },
+  {
+    "id": "g_led1",
+    "type": "pfc-led",
+    "z": "t_logik_grafisch",
+    "name": "Anzeige Licht 4",
+    "x": 530,
+    "y": 60,
+    "wires": [],
+    "led": 1,
+    "onColor": "gruen",
+    "onBlink": false,
+    "offColor": "aus",
+    "offBlink": false,
+    "ms": 500
+  },
+  {
+    "id": "g_do4",
+    "type": "pfc-do",
+    "z": "t_logik_grafisch",
+    "name": "Licht 4",
+    "x": 530,
+    "y": 120,
+    "wires": [],
+    "ch": 4
+  },
+  {
+    "id": "g_and",
+    "type": "pfc-and",
+    "z": "t_logik_grafisch",
+    "name": "Beide Taster",
+    "x": 320,
+    "y": 200,
+    "wires": [
+      [
+        "g_del"
+      ]
+    ],
+    "inputs": 2
+  },
+  {
+    "id": "g_del",
+    "type": "pfc-delay",
+    "z": "t_logik_grafisch",
+    "name": "Nachlauf",
+    "x": 520,
+    "y": 200,
+    "wires": [
+      [
+        "g_do1"
+      ]
+    ],
+    "mode": "off",
+    "time": 5
+  },
+  {
+    "id": "g_do1",
+    "type": "pfc-do",
+    "z": "t_logik_grafisch",
+    "name": "Lüfter",
+    "x": 720,
+    "y": 200,
+    "wires": [],
+    "ch": 1
+  }
+]

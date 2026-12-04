@@ -81,7 +81,7 @@ td:first-child { font-weight: 500; white-space: nowrap; }
   <header>
     <div class="eyebrow">WAGO PFC300 750-8302 · Node-RED ohne CODESYS</div>
     <h1>Vom Quellcode zum laufenden PFC</h1>
-    <p class="lead">Drei Bilder: was <code>./build.sh</code> auf dem Arbeitsrechner erzeugt, was die Installationsskripte daraus auf dem PFC einrichten, und wie Ein- und Ausgänge im Betrieb zwischen KBUS und Node-RED fließen. Am Ende die Konfiguration des PFC auf einen Blick.</p>
+    <p class="lead">Drei Bilder: was <code>./build.sh</code> auf dem Arbeitsrechner erzeugt, was die Installationsskripte daraus auf dem PFC einrichten, und wie Ein- und Ausgänge im Betrieb zwischen KBUS und Node-RED fließen. Am Ende die Konfiguration des PFC auf einen Blick. Die PUS-Schnittstelle für ein EGSE hat eine eigene Übersicht: <a href="pus-egse.html">pus-egse.html</a>.</p>
     <div class="key" aria-label="Legende">
       <span><i class="sw"></i>im Repository bzw. auf dem PFC</span>
       <span><i class="sw ext"></i>aus dem Internet geladen</span>
@@ -123,12 +123,12 @@ td:first-child { font-weight: 500; white-space: nowrap; }
         <!-- Zeile palette -->
         <rect class="box" x="20" y="124" width="230" height="56" rx="4"/>
         <text class="t m" x="34" y="147">node-red-pfc-logik/</text>
-        <text class="s" x="34" y="167">Bausteine PFC300 + Logik</text>
+        <text class="s" x="34" y="167">Bausteine PFC300, Logik, EGSE</text>
         <rect class="box" x="320" y="124" width="220" height="56" rx="4"/>
         <text class="t" x="334" y="147">palette</text>
         <text class="s m" x="334" y="167">npm pack · node:22-alpine</text>
         <rect class="out" x="610" y="124" width="240" height="56" rx="4"/>
-        <text class="t m" x="624" y="147">node-red-pfc-logik-1.4.0.tgz</text>
+        <text class="t m" x="624" y="147">node-red-pfc-logik-1.6.2.tgz</text>
         <text class="s" x="624" y="167">Node-Paket für die Palette</text>
         <line class="ln" x1="250" y1="152" x2="316" y2="152" marker-end="url(#a1)"/>
         <line class="la" x1="540" y1="152" x2="606" y2="152" marker-end="url(#a1a)"/>
@@ -139,7 +139,7 @@ td:first-child { font-weight: 500; white-space: nowrap; }
         <text class="s" x="34" y="247">Commit und SDK-Tag fest</text>
         <rect class="box" x="320" y="204" width="220" height="212" rx="4"/>
         <text class="t" x="334" y="227">images</text>
-        <text class="s" x="334" y="252">1  Gateway klonen @3553939</text>
+        <text class="s" x="334" y="252">1  Gateway @3553939 + patches/</text>
         <text class="s" x="334" y="276">2  WAGO-Header laden</text>
         <text class="s" x="334" y="300">3  Header importieren</text>
         <text class="s" x="334" y="324">4  buildx linux/arm64</text>
@@ -249,7 +249,7 @@ td:first-child { font-weight: 500; white-space: nowrap; }
         <text class="t m" x="394" y="280">nodered</text>
         <text class="s" x="460" y="280">:1880, TZ Europe/Berlin</text>
         <text class="s" x="394" y="301">Dashboard 1.38.0</text>
-        <text class="s" x="394" y="319">node-red-pfc-logik 1.4.0</text>
+        <text class="s" x="394" y="319">node-red-pfc-logik 1.6.2</text>
         <text class="s" x="394" y="337">flows.json aus pfc-install</text>
         <line class="ln" x1="270" y1="304" x2="376" y2="304" marker-end="url(#a2)"/>
         <rect class="box" x="770" y="256" width="290" height="96" rx="4"/>
@@ -375,10 +375,11 @@ td:first-child { font-weight: 500; white-space: nowrap; }
           <tr><td>Firmware</td><td>getestet 04.10.06(32); <code>/usr/lib/libdal.so.1.0.1</code> passt zu den FW30-Headern</td><td><code>ls -l /usr/lib/libdal.so*</code></td></tr>
           <tr><td>KBUS-Zyklus</td><td>20 ms (ab etwa 18 Modulen nötig, 10 ms erzeugte Überläufe)</td><td><code>/home/kbus-gateway/kbus-settings.conf</code>, Topic <code>kbus/bus/cycletime/set</code></td></tr>
           <tr><td>Schreib-Watchdog</td><td>2 s</td><td><code>WATCHDOG=2</code> beim Aufruf von <code>install-gateway.sh</code></td></tr>
+          <tr><td>Register schreiben</td><td>aus; mit <code>REG_WRITE=1</code> nur die Signalart des 750-471 (Seite „Module“)</td><td><code>REG_WRITE=1</code> beim Aufruf von <code>install-gateway.sh</code></td></tr>
           <tr><td>Kanalzahlen</td><td>automatisch aus <code>kbus/modules</code>; Werte im Node „Hardware“ nur Startwerte</td><td>Tab „PFC Zyklus“</td></tr>
           <tr><td>Speicher</td><td><code>default</code> im RAM, <code>persist</code> als Datei (Stromstoß-Zustände, Modul-Referenz, Notizen), Flush 5 s</td><td><code>/home/nodered/data/settings.js</code>, <code>context/</code></td></tr>
-          <tr><td>Ports</td><td>1880 Editor und Dashboard, 1883 MQTT (beide ohne Login), 9001 WebSocket nur lokal, 80/443 WBM</td><td>nur im abgeschotteten Netz betreiben</td></tr>
-          <tr><td>Logik</td><td>Bausteine im Editor verdrahten, Deploy; Beispiel-Tab ab Werk deaktiviert</td><td><code>http://PFC_IP:1880</code></td></tr>
+          <tr><td>Ports</td><td>1880 Editor und Dashboard, 1883 MQTT, 10025 EGSE PUS (wenn eingesetzt; alle ohne Login), 9001 WebSocket nur lokal, 80/443 WBM</td><td>nur im abgeschotteten Netz betreiben</td></tr>
+          <tr><td>Logik</td><td>Bausteine im Editor verdrahten, Deploy; Beispiel-Tabs zum Import in <code>examples/</code></td><td><code>http://PFC_IP:1880</code></td></tr>
           <tr><td>Sicherung</td><td>Flows und Kontext über die Node-RED-API, vollständig per <code>ssh … tar</code> (Anleitung 13.1)</td><td>eigener Ordner <code>backup-pfc/</code>, nicht ins Repository</td></tr>
         </tbody>
       </table>

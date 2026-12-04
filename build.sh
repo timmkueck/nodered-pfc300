@@ -6,6 +6,7 @@
 #   ./build.sh flows palette    nur Flows und Palette (schnell, ohne Gateway-Build)
 #
 #   flows    flow-src/  ->  pfc-install/flows.json (PFC, MQTT) und flows-modbus.json (Gesamtfassung mit Modbus-Adapter)
+#                         sowie examples/logik-beispiel.json (Beispiel-Tab zum Import)
 #            braucht: python3
 #   palette  node-red-pfc-logik/  ->  pfc-install/node-red-pfc-logik-<version>.tgz
 #            braucht: Docker (node:22-alpine) oder ein lokales npm

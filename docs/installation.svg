@@ -75,7 +75,7 @@ text { fill: var(--fg); font-size: 13px; }
         <text class="t m" x="394" y="280">nodered</text>
         <text class="s" x="460" y="280">:1880, TZ Europe/Berlin</text>
         <text class="s" x="394" y="301">Dashboard 1.38.0</text>
-        <text class="s" x="394" y="319">node-red-pfc-logik 1.4.0</text>
+        <text class="s" x="394" y="319">node-red-pfc-logik 1.6.2</text>
         <text class="s" x="394" y="337">flows.json aus pfc-install</text>
         <line class="ln" x1="270" y1="304" x2="376" y2="304" marker-end="url(#a2)"/>
         <rect class="box" x="770" y="256" width="290" height="96" rx="4"/>

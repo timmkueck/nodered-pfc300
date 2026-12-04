@@ -1,6 +1,6 @@
 # PFC300 mit Node-RED ohne CODESYS: vom neuen Gerät bis zur fertigen Lösung
 
-Stand: 2026-12-03 · vollständig durchlaufen an einem PFC300 750-8302 mit Firmware 04.10.06(32)
+Stand: 2026-12-04 · vollständig durchlaufen an einem PFC300 750-8302 mit Firmware 04.10.06(32)
 
 > **Ansatz:** Logik und Konfiguration laufen komplett in **Node-RED auf dem PFC**, ohne CODESYS. Was zu tun ist, wenn die Lösung an ihre Grenzen stößt, steht in [Abschnitt 14](#14-grenzen-und-weiterweg).
 
@@ -24,6 +24,7 @@ Von oben nach unten abarbeiten:
 | 10 | Logik im Editor aus Bausteinen bauen | Browser | [11](#11-logik-erstellen) | ☐ |
 | 11 | Abnahmetests: Funktion, Watchdog, Neustart | Rechner/PFC | [12](#12-abnahmetests) | ☐ |
 | 12 | Sicherung anlegen | Rechner | [13](#13-sicherung-wiederherstellung-betrieb) | ☐ |
+| – | optional: EGSE-Schnittstelle PUS-C, Beispiel und PUS-Konsole | Browser/Rechner | [11.5](#115-egse-schnittstelle-pus-c-baustein-egse-pus) | ☐ |
 
 Zeitbedarf: etwa 1–2 Stunden, davon das meiste Warten auf Builds und Downloads.
 
@@ -63,10 +64,11 @@ Konventionen:
  │ Container "mosquitto"  127.0.0.1:1883                                         │
  │        │                                                                      │
  │ Container "nodered"  :1880                                                    │
- │   Logik-Tabs: Bausteine (Palette PFC300 + Logik), im Editor verdrahtet        │
+ │   Logik-Tabs: Bausteine (Paletten PFC300, Logik, EGSE), im Editor verdrahtet  │
  │   Tab "PFC Zyklus": Ausgänge sammeln, sicherer Zustand, Takt 100 ms           │
  │   Tab "I/O-Adapter MQTT": Eingänge lesen, Ausgänge/LEDs schreiben             │
  │   Tab "Modulübersicht": Dashboard /dashboard/module                           │
+ │   optional Baustein "EGSE PUS": PUS-C über TCP :10025 (Abschnitt 11.5)        │
  │   Kontextspeicher "persist" → /home/nodered/data/context (Datei)              │
  │ Container "pfc-led": Anwender-LEDs U1–U6                                      │
  └──────────────────────────────────────────────────────────────────────────────┘
@@ -93,17 +95,21 @@ Aufbau des Repositorys:
 | `pfc-install/install-gateway.sh` | installiert Broker und Gateway auf dem PFC (Abschnitt 7) |
 | `pfc-install/install-nodered.sh` | installiert Node-RED, Dashboard, Logikbausteine, persistenten Kontext und den Flow (Abschnitt 9) |
 | `pfc-install/led-dienst.sh`, `install-led.sh` | LED-Dienst für die Anwender-LEDs U1–U6 (Abschnitt 11.2) |
-| `node-red-pfc-logik/` | Quellcode der Logikbausteine (Paletten „PFC300“ und „Logik“, Abschnitt 11.1) |
+| `pfc-install/patches/` | eigene Erweiterung des Gateways (Signalart 750-471 schreibbar, Abschnitt 8.5.1), wird beim Bauen eingespielt |
+| `node-red-pfc-logik/` | Quellcode der Bausteine (Paletten „PFC300“, „Logik“ und „EGSE“, Abschnitte 11.1 und 11.5) |
 | `flow-src/` | Quellen der Flows (Function-Nodes, Dashboard-Template) und `build_flows.py` |
 | `settings-ergaenzung.js` | Ergänzung für `settings.js` (persistenter Kontext), wird von `install-nodered.sh` automatisch eingetragen |
+| `examples/` | Beispiel-Flows zum Import, nicht zwingend nötig: `logik-beispiel.json` (grafische Logik, 11.1, von `build_flows.py` erzeugt) und `egse-beispiel.json` (Baustein EGSE PUS, 11.5) |
+| `tools/pus-konsole/` | PUS-Konsole: Test-Leitstelle im Browser (11.5) |
+| `docs/` | Übersichten mit Grafiken: Build und Konfiguration, PUS-Schnittstelle |
 
 Von `build.sh` erzeugt (nicht im Repository, siehe `.gitignore`):
 
 | Datei in `pfc-install/` | Inhalt |
 |---|---|
 | `kbus-gateway-3.5.1-reg1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
-| `node-red-pfc-logik-1.6.1.tgz` | Node-Paket mit den Logikbausteinen |
-| `flows.json` | Flow für den PFC (MQTT-Adapter, Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways, Beispiel-Tab grafische Logik ab Werk deaktiviert) |
+| `node-red-pfc-logik-1.6.2.tgz` | Node-Paket mit den Bausteinen (PFC300, Logik, EGSE PUS) |
+| `flows.json` | Flow für den PFC (Zyklus, MQTT-Adapter, Modulübersicht; Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways). Beispiele liegen getrennt in `examples/`. |
 | `flows-modbus.json` | Gesamtfassung mit zusätzlichem Modbus-Adapter (für Weg 1/2/4 in Abschnitt 14) |
 
 ---
@@ -295,8 +301,10 @@ reboot
 Prüfen **(PFC)**: Diese Ausgabe muss **leer** sein:
 
 ```bash
-ps | grep -iE 'codesys3|plclinux_rt' | grep -v grep
+ps -e -o comm= | grep -xE 'codesys3|plclinux_rt'
 ```
+
+Ein Prozess `pp_codesys3` (Parameter-Dienst des WBM) läuft auch bei Runtime = None und ist kein Hinweis auf CODESYS. Ein einfaches `ps | grep codesys3` findet ihn trotzdem, deshalb nur exakte Prozessnamen prüfen. So macht es auch `install-gateway.sh`.
 
 ### 5.6 Internet und Firewall prüfen
 
@@ -313,13 +321,13 @@ docker pull alpine:3.20
 - Schlägt `ping` fehl: Gateway und DNS des PFC prüfen (WBM → Netzwerk / TCP/IP), Router mit Internet?
 - Scheitert `docker pull` an TLS: Uhrzeit prüfen (5.3).
 
-Die PFC-Firewall (WBM → **Firewall**) hat im Test Port 1880 (Node-RED) nicht blockiert. Ist das Dashboard später nicht erreichbar, dort Port 1880/TCP freigeben.
+Die PFC-Firewall (WBM → **Firewall**) hat im Test weder Port 1880 (Node-RED) noch Port 10025 (Baustein EGSE PUS) blockiert. Ist das Dashboard bzw. die EGSE-Schnittstelle später nicht erreichbar, dort den Port (TCP) freigeben.
 
 ---
 
 ## 6. Bauen
 
-Auf den PFC kommen zwei Container-Images (Gateway, Broker), das Node-Paket mit den Logikbausteinen und der Flow. Alles wird aus den Quellen gebaut, fertige Builds liegen nicht im Repository.
+Auf den PFC kommen zwei Container-Images (Gateway, Broker), das Node-Paket mit den Bausteinen und der Flow. Alles wird aus den Quellen gebaut, fertige Builds liegen nicht im Repository.
 
 ### 6.1 Was gebaut wird
 
@@ -327,7 +335,7 @@ Auf den PFC kommen zwei Container-Images (Gateway, Broker), das Node-Paket mit d
 |---|---|---|
 | `kbus-gateway:3.5.1-reg1-arm64` | C-Programm, das den KBUS besitzt und alle DI/DO/AI/AO auf MQTT legt. Version 3.5.1 plus eigener Patch `pfc-install/patches/` (Signalart 750-471 schreibbar, 8.5.1). Lädt zur Laufzeit die WAGO-Bibliotheken der installierten Firmware (`libdal`, `libpackbus`). | Quellcode von GitHub (festgelegter Commit), Cross-Compiler im Debian-Container, kein QEMU, kein vollständiges WAGO-SDK |
 | `kbus-mosquitto:arm64` | Mosquitto 2.0.20 mit Konfiguration: Port 1883 ohne Login, WebSocket nur lokal | aus dem Gateway-Projekt, nur Dateien kopieren |
-| `node-red-pfc-logik-<version>.tgz` | Logikbausteine für Node-RED | `npm pack` (lokal oder im Container `node:22-alpine`) |
+| `node-red-pfc-logik-<version>.tgz` | Bausteine für Node-RED (PFC300, Logik, EGSE PUS) | `npm pack` (lokal oder im Container `node:22-alpine`) |
 | `flows.json`, `flows-modbus.json` | Node-RED-Flows | `python3 flow-src/build_flows.py`, nur Standardbibliothek |
 
 ### 6.2 Bauen
@@ -400,11 +408,13 @@ cd /root/pfc-install && sh install-gateway.sh
 ```
 
 Das Skript:
-1. bricht ab, wenn noch CODESYS läuft
+1. bricht ab, wenn noch CODESYS läuft (Prozess `codesys3` oder `plclinux_rt`)
 2. lädt beide Images (`docker load`)
 3. startet `mosquitto` (Host-Netz, Port 1883, Daten in `/home/mosquitto/data`)
 4. startet `kbus-gateway`, privilegiert im Host-Netz, mit Zugriff auf die Firmware-Bibliotheken (`/usr/lib`), D-Bus, `/etc/specific` und die KBUS-Geräte. Einstellungen liegen in `/home/kbus-gateway`.
 5. zeigt Status, Log und für 5 s die MQTT-Topics
+
+Umgebungsvariablen beim Aufruf: `WATCHDOG=<s>` Schreib-Watchdog (Abschnitt 10, Standard 0 = aus), `REG_WRITE=1` Schreiben der Signalart des 750-471 erlauben (Abschnitt 8.5.1, Standard 0 = aus). Beispiel: `WATCHDOG=2 REG_WRITE=1 sh install-gateway.sh`.
 
 ### 7.3 Erwartete Ausgabe
 
@@ -547,11 +557,11 @@ Vorgehen:
 
 - Das Gateway liefert **Rohwerte** 0…65535 (`kbus/ai/<n>`, `kbus/ao/<n>`). Node-RED wandelt Eingänge in vorzeichenbehaftete Werte −32768…32767 um.
 - WAGO-Standardformat: **Messbereichsendwert = 32767** (0x7FFF), z. B. 10 V = 32767, 20 mA = 32767. Temperaturmodule: **1 Digit = 0,1 °C** (215 = 21,5 °C).
-- Die Bausteine **Eingang AI** und **Ausgang AO** rechnen das über die **Signalart** in technische Werte um (°C, Ω, V, mA oder benutzerdefiniert). Details: Abschnitt 11.3.
+- Die Bausteine **Eingang AI** und **Ausgang AO** rechnen das über die **Signalart** in technische Werte um (°C, Ω, V, mA oder benutzerdefiniert). Details: Abschnitt 11.1 (Signalarten).
 - Der Dashboard-Thermostat (Funktionsart 4) erwartet weiterhin den Rohwert in 0,1 °C. Der Baustein **Thermostat** arbeitet in °C.
-- **Messbereich bzw. Sensortyp** eines Moduls (Pt100/Pt1000/Ni1000 beim 750-450/451, Thermoelement-Typ beim 750-498, 0–10 V/±10 V/4–20 mA beim 750-471/497/564/597) wird **im Modul** eingestellt. Das Gateway kann das nicht (Ausnahme: Signalart des 750-471, Abschnitt 8.5.1). Werkzeug ist WAGO-I/O-CHECK (Windows), und dafür darf das Gateway den KBUS nicht belegen: vorher `docker stop kbus-gateway`, danach `docker start kbus-gateway`. Ob I/O-CHECK am PFC300 mit Runtime None funktioniert, ist **nicht geprüft**. Ohne Änderung gilt die Werkseinstellung des Moduls laut Datenblatt. **Lesen** geht dagegen ohne I/O-CHECK: Das Gateway liest Modulregister per MQTT (`kbus/module/<pos>/reg/get` mit `{"table":<Kanal−1>,"register":6}`, Antwort auf `kbus/module/<pos>/reg/value`; nur lesend). Register 6 ist das Statusbyte des Kanals; die Seite „Module“ zeigt es für Analogausgangsmodule an (Abschnitt Modulübersicht). Schreiben (Einstellungen ändern) kann das Original-Gateway absichtlich nicht, und WAGO veröffentlicht die Belegung der Einstellregister nicht. Einzige dokumentierte Ausnahme: Signalart des 750-471 (Register 32, Bits 0–3), mit eigenem Patch schreibbar, Abschnitt 8.5.1.
+- **Messbereich bzw. Sensortyp** eines Moduls (Pt100/Pt1000/Ni1000 beim 750-450/451, Thermoelement-Typ beim 750-498, 0–10 V/±10 V/4–20 mA beim 750-471/497/564/597) wird **im Modul** eingestellt. Das Gateway kann das nicht (Ausnahme: Signalart des 750-471, Abschnitt 8.5.1). Werkzeug ist WAGO-I/O-CHECK (Windows), und dafür darf das Gateway den KBUS nicht belegen: vorher `docker stop kbus-gateway`, danach `docker start kbus-gateway`. Ob I/O-CHECK am PFC300 mit Runtime None funktioniert, ist **nicht geprüft**. Ohne Änderung gilt die Werkseinstellung des Moduls laut Datenblatt. **Lesen** geht dagegen ohne I/O-CHECK: Das Gateway liest Modulregister per MQTT (`kbus/module/<pos>/reg/get` mit `{"table":<Kanal−1>,"register":6}`, Antwort auf `kbus/module/<pos>/reg/value`; nur lesend). Register 6 ist das Statusbyte des Kanals; die Seite „Module“ zeigt es für Analogein- und -ausgangsmodule als Diagnose an (Abschnitt 8.7). Schreiben (Einstellungen ändern) kann das Original-Gateway absichtlich nicht, und WAGO veröffentlicht die Belegung der Einstellregister nicht. Einzige dokumentierte Ausnahme: Signalart des 750-471 (Register 32, Bits 0–3), mit eigenem Patch schreibbar, Abschnitt 8.5.1.
 
-### 8.5.1 Signalart des 750-471 ohne I/O-CHECK umstellen (Versuch)
+### 8.5.1 Signalart des 750-471 ohne I/O-CHECK umstellen
 
 Das Gateway dieses Projekts ist um **gesichertes Schreiben** einer einzigen Einstellung erweitert: die **Signalart je Kanal des 750-471** (Register 32, Bits 0–3, Handbuch 750-471 Tabelle 19). Alles andere bleibt gesperrt. Patch: `pfc-install/patches/mqtt-kbus-gateway-reg-write.patch`, Gateway-Version `3.5.1-reg1`.
 
@@ -598,7 +608,7 @@ Alle Module laut WAGO-Modulindex. Prozessabbild nach WAGO-Standardformat. Am Ger
 | 750-471 | 4 AI Spannung/Strom, 16 Bit, galv. getrennt | 4 AI | Eingang AI, Signalart passend zum eingestellten Bereich | Bereich je Kanal im Modul. Statusbyte 0x60 = Drahtbruch (< 1 mA, nur 4–20 mA) und 0x50 = Überlast werden auf der Seite „Module“ als Text angezeigt. |
 | 750-483 | 2 AI 0…30 V DC, differenziell | 2 AI | Eingang AI, **0…30 V** | Skalierung (30 V = 32767) laut Datenblatt prüfen |
 | 750-497 | 8 AI 0…10 V / ±10 V | 8 AI | Eingang AI, **0…10 V** oder **±10 V** | |
-| 750-564 | 4 AO Spannung/Strom, galvanisch getrennt | 4 AO ✔ (am Gerät erkannt, keine Statusdaten) | **Ausgang AO**, Signalart passend zum Modulbereich | Klemmen je Kanal: +AO/−AO (1/9, 3/11, 5/13, 7/15) und Sense +S/−S (2/10, 4/12, 6/14, 8/16). **Bezug ist −AO des Kanals, nicht 0 V des PFC.** Sense-Leitungen an +AO/−AO brücken, sonst rote Fehler-LED. Am Gerät (2026-12-02) offenbar auf **Stromausgang** eingestellt (offen gemessen 22,5 V). Bestätigung mit Lastwiderstand und Entscheidung Strom/Spannung stehen aus. |
+| 750-564 | 4 AO Spannung/Strom, galvanisch getrennt | 4 AO ✔ (am Gerät erkannt; Status über Register 6, Seite „Module“) | **Ausgang AO**, Signalart passend zum Modulbereich | Klemmen je Kanal: +AO/−AO (1/9, 3/11, 5/13, 7/15) und Sense +S/−S (2/10, 4/12, 6/14, 8/16). **Bezug ist −AO des Kanals, nicht 0 V des PFC.** Sense-Leitungen an +AO/−AO brücken, sonst rote Fehler-LED. Am Gerät (2026-12-02) offenbar auf **Stromausgang** eingestellt (offen gemessen 22,5 V). Bestätigung mit Lastwiderstand und Entscheidung Strom/Spannung stehen aus. |
 | 750-597 | 8 AO 0…10 V / ±10 V | 8 AO ✔ | **Ausgang AO**, **0…10 V** oder **±10 V** | Am Gerät geprüft: 5,0 V vorgegeben → 5,0 V gemessen ✔ (2026-12-02) |
 | 750-610 | Einspeisung 24 V **mit Diagnose** und Sicherung | 2 DI (Diagnosebits) | Eingang DI | Bedeutung der zwei Bits laut Datenblatt (Spannung/Sicherung). Sie zählen in der DI-Nummerierung mit! |
 | 750-602 | Einspeisung 24 V, passiv | – | – | keine Prozessdaten |
@@ -709,8 +719,9 @@ Im Browser:
 |---|---|
 | **PFC Zyklus** | Node „Hardware“ (Kanalzahlen bis zur ersten Modulliste) · „Takt 100 ms“ → „Zyklus (Ausgänge)“: sammelt `global.doReq`/`aoReq` der Bausteine, schaltet ohne gültige Eingangsdaten alles ab, sendet an den Adapter. **Nicht ändern.** |
 | **Modulübersicht** | Seite `/dashboard/module` (8.7) |
-| **Logik grafisch (Beispiel)** | Beispiel-Logik aus Bausteinen (11.1), **ab Werk deaktiviert**, darf aktiviert, geändert oder gelöscht werden |
-| **I/O-Adapter MQTT (kbus-gateway)** | `mqtt in kbus/#` → Eingänge in `global.io`, Modulliste → Kanalzahlen · Gültigkeit nur bei `kbus/status online` und verbundenem Broker · Ausgänge als `kbus/do/all/set` und `kbus/ao/all/set` (bei Änderung sofort, sonst jede Sekunde) · LED-Befehle `pfc/led/u<n>/set` |
+| **I/O-Adapter MQTT (kbus-gateway)** | `mqtt in kbus/#` → Eingänge in `global.io`, Modulliste → Kanalzahlen, Rückmeldung `kbus/do/all`/`kbus/ao/all`, Statusbytes `kbus/ai/<n>/status` · Gültigkeit nur bei `kbus/status online` und verbundenem Broker · Ausgänge als `kbus/do/all/set` und `kbus/ao/all/set` (bei Änderung sofort, sonst jede Sekunde) · LED-Befehle `pfc/led/u<n>/set` · „AO-Status abfragen“ (Register 6 reihum) · Moduleinstellungen der Seite „Module“ (Signalart 750-471) |
+
+Nicht im Flow enthalten, bei Bedarf importieren (Editor ☰ → Import → Datei): Tab **„Logik grafisch (Beispiel)“** (`examples/logik-beispiel.json`, Abschnitt 11.1) und Tab **„EGSE Beispiel“** (`examples/egse-beispiel.json`, Abschnitt 11.5). Eigene Logik-Tabs legt man direkt im Editor an.
 
 Verhalten bei Störungen:
 - Eingangsdaten älter als 500 ms → **alle Ausgänge aus**, Seite „Module“ zeigt „I/O GESTÖRT“
@@ -740,10 +751,11 @@ Die Logik wird im **Node-RED-Editor** (`http://PFC_IP:1880`) aus Bausteinen zusa
 
 ### 11.1 Bausteine
 
-Eingänge, Funktionsblöcke und Ausgänge sind eigene Nodes und werden mit Drähten verbunden. Die Bausteine stehen in der Palette links in zwei Kategorien (Paket `node-red-pfc-logik`, Quellcode in [`node-red-pfc-logik/`](node-red-pfc-logik/)):
+Eingänge, Funktionsblöcke und Ausgänge sind eigene Nodes und werden mit Drähten verbunden. Die Bausteine stehen in der Palette links in drei Kategorien (Paket `node-red-pfc-logik`, Quellcode in [`node-red-pfc-logik/`](node-red-pfc-logik/)):
 
 - **PFC300**: Ein- und Ausgänge des Controllers. Eingang DI, Eingang AI, Ausgang DO, Ausgang AO, LED U1–U6.
 - **Logik**: allgemeine Bausteine, **unabhängig vom PFC** mit jeder Node-RED-Quelle nutzbar (`inject`, Dashboard, MQTT, HTTP …). Stromstoß, Treppenlicht, Thermostat, Grenzwert, UND, ODER, NICHT, Verzögerung.
+- **EGSE**: Baustein **EGSE PUS**, PUS-C-Schnittstelle zu einer Leitstelle (Abschnitt 11.5).
 
 Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des Pakets.
 
@@ -778,13 +790,13 @@ Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des 
 
 **Vorgehen im Editor** (`http://PFC_IP:1880`):
 
-1. Tab anlegen (**+** oben) oder den Beispiel-Tab **„Logik grafisch (Beispiel)“** verwenden.
+1. Tab anlegen (**+** oben) oder den Beispiel-Tab **„Logik grafisch (Beispiel)“** importieren (unten).
 2. Bausteine aus den Paletten **PFC300** und **Logik** auf die Fläche ziehen.
 3. Doppelklick auf einen Baustein, Kanalnummer bzw. Parameter und einen **sprechenden Namen** eintragen (z. B. „Taster Flur“, „Licht Flur“).
 4. Ausgang eines Bausteins (rechter Punkt) auf den Eingang des nächsten (linker Punkt) ziehen. Ein Ausgang darf an mehrere Bausteine gehen.
 5. **Übernahme (deploy)** oben rechts. Die Logik läuft sofort. Unter jedem Baustein zeigt der Status den aktuellen Zustand (EIN/AUS, Temperatur, „läuft nach“ …).
 
-**Beispiel-Tab** (im Flow enthalten, **ab Werk deaktiviert**, weil er sonst an einer neuen Anlage echte Ausgänge schaltet, sobald DI 3 oder DI 4 verdrahtet sind):
+**Beispiel-Tab** `examples/logik-beispiel.json` (nicht im Flow; Import im Editor über ☰ → Import → Datei. Er kommt **deaktiviert**, weil er sonst an einer neuen Anlage echte Ausgänge schaltet, sobald DI 3 oder DI 4 verdrahtet sind):
 
 ```
  [Eingang DI 3 "Taster 3"] ──┬──► [Stromstoß "Stromstoß 1"] ──┬──► [Ausgang DO 4 "Licht 4"]
@@ -811,7 +823,7 @@ Ausprobieren: Kanalnummern an den eigenen Aufbau anpassen, dann Doppelklick auf 
 - Andere Node-RED-Nodes (z. B. `switch`, `change`, `function`, `inject` mit Zeitplan) lassen sich dazwischenschalten. Wichtig ist nur, dass beim **Ausgang DO** `payload` `true/false` ankommt.
 - Die grafische Logik ist **Teil des Flows** (`flows.json`). Die Sicherung nach 13.1 erfasst sie mit. `install-nodered.sh` überschreibt `flows.json` mit der Fassung aus `pfc-install` (die alte wird als `.bak-<Datum>` gesichert). **Eigene grafische Logik vorher sichern** und danach im Editor importieren.
 
-**Paket ändern oder neu bauen (Rechner)**: Quellcode `node-red-pfc-logik/pfc-logik.js` (Verhalten) und `pfc-logik.html` (Editor, Hilfe). Version in `package.json` erhöhen, dann:
+**Paket ändern oder neu bauen (Rechner)**: Quellcode `node-red-pfc-logik/pfc-logik.js` (Verhalten) und `pfc-logik.html` (Editor, Hilfe), für EGSE PUS `pus-egse.js`, `pus-egse.html` und `pus.js` (Kodierung). Version in `package.json` erhöhen, dann:
 
 ```bash
 ./build.sh palette
@@ -842,7 +854,7 @@ Baustein "LED U1–U6" → global.ledReq → Node "LEDs U1–U6 senden" (MQTT-Ad
 cd /root/pfc-install && sh install-led.sh
 ```
 
-Handtest **(PFC)**: U2 blinkt grün. Läuft Node-RED, bleibt das so, weil der (aktivierte) Beispiel-Flow nur U1 nutzt. Läuft Node-RED nicht, geht U2 nach 5 s wieder aus (sicherer Zustand).
+Handtest **(PFC)**: U2 blinkt grün. Läuft Node-RED, bleibt das so, solange kein Baustein U2 nutzt (der Beispiel-Tab nutzt nur U1). Läuft Node-RED nicht, geht U2 nach 5 s wieder aus (sicherer Zustand).
 
 ```bash
 mosquitto_pub -t pfc/led/u2/set -m gruen:blink
@@ -947,13 +959,13 @@ Das geht nur bei Paketen ohne weitere Abhängigkeiten aus dem Internet. Sonst de
 
 ### 11.5 EGSE-Schnittstelle PUS-C (Baustein „EGSE PUS“)
 
-Palette **EGSE**, Baustein **EGSE PUS** (ab Paket 1.6.0). Er macht den PFC zu einem EGSE-Teilnehmer nach **PUS-C (ECSS-E-ST-70-41C)**: Telekommandos der Leitstelle lösen Ereignisse im Schaltbild aus, die Werte angeschlossener Blöcke gehen regelmäßig als Housekeeping-Telemetrie zurück.
+Palette **EGSE**, Baustein **EGSE PUS** (ab Paket 1.6.0, aktuell 1.6.2). Übersicht mit Grafiken (Aufbau, Ablauf eines Kommandos, Paketaufbau): [`docs/pus-egse.html`](docs/pus-egse.html). Er macht den PFC zu einem EGSE-Teilnehmer nach **PUS-C (ECSS-E-ST-70-41C)**: Telekommandos der Leitstelle lösen Ereignisse im Schaltbild aus, die Werte angeschlossener Blöcke gehen regelmäßig als Housekeeping-Telemetrie zurück.
 
 - **Übertragung:** TCP-Server (Port einstellbar, Standard 10025), CCSDS-Space-Packets direkt hintereinander. Port in der PFC-Firewall freigeben (WBM → Firewall), falls nötig.
 - **Einstellungen im Editor:** APID, Ziel-ID der TM, CRC (CRC-16-CCITT) ein/aus, Bordzeit (CUC, Epoche 1958/2000/1970, Bytes grob/fein), Größe von Funktions-ID und Struktur-ID, Housekeeping-Struktur-ID und -Takt.
 - **Kommandoliste:** je Zeile Name, Service/Subservice (bei 8,1 zusätzlich die Funktions-ID) und Parameter (`name:typ`, z. B. `kanal:uint8, wert:float32`). **Nur** diese Kommandos lösen etwas aus, jedes an seinem **eigenen Ausgang** (`msg.topic` = Name, `msg.payload` = Parameter). Alles andere lehnt der Baustein mit 1,2 und Fehlercode ab. Ab Paket 1.6.1 wandern die Verbindungen beim Löschen, Verschieben oder Hinzufügen von Kommandos mit (vorher wurde beim Löschen immer der letzte Ausgang entfernt), und bei 8,1 ist die Funktions-ID Pflicht.
 - **Ausführungsende:** sofort (1,7) oder erst, wenn am Eingang eine Rückmeldung eintrifft (Topic und Wert einstellbar, z. B. `Rückmeldung` = `true` vom Eingang DI). Ohne Rückmeldung innerhalb des Zeitlimits: 1,8.
-- **Housekeeping 3,25:** Parameterliste mit Typ und Startwert. Die Werte kommen über den Eingang, `msg.topic` = Parametername, bei Bausteinen der Palette also der **Name des Blocks**. Eingebaut: 3,5/3,6 (periodisch ein/aus), 3,27 (einmalig), 17,1 (Verbindungstest), 5,1–5,4 (Ereignisse über `msg.pusEvent`).
+- **Housekeeping 3,25:** Parameterliste mit Typ und Startwert. Periodisch nur, wenn **„beim Start ein“** angehakt ist oder die Leitstelle 3,5 sendet. Die Werte kommen über den Eingang, `msg.topic` = Parametername, bei Bausteinen der Palette also der **Name des Blocks**. Eingebaut: 3,5/3,6 (periodisch ein/aus), 3,27 (einmalig), 17,1 (Verbindungstest), 5,1–5,4 (Ereignisse über `msg.pusEvent`).
 - **Fehlercodes** in 1,2/1,4/1,8: 1 Paketkopf · 2 APID · 3 Länge · 4 CRC · 5 PUS-Version · 6 Service · 7 Funktions-ID · 8 Parameter · 9 läuft noch · 10 Zeitlimit · 11 abgelehnt. Vollständige Beschreibung: Hilfe des Bausteins im Editor.
 
 Beispiel: Kommando „Relais EIN“ (8,1, FID 10, Ende bei `Rückmeldung` = `true`) → Ausgang an **Ausgang DO**; **Eingang DI** „Rückmeldung“ an den Eingang des EGSE-Bausteins und in die Housekeeping-Liste. Die Leitstelle sieht 1,1 → 1,3 → (Relais schaltet, Rückmeldung kommt) → 1,7 und den Zustand im nächsten 3,25.
@@ -962,14 +974,14 @@ Getestet (2026-12-04, lokal, Node-RED 4.1.18 mit simulierter Leitstelle über TC
 
 **Beispiel und Test vom Laptop**
 
-- **Beispiel-Flow** `examples/egse-beispiel.json` (Tab „EGSE Beispiel“, Port 10025, APID 100): im Editor ☰ → Import → Datei. Enthält drei Kommandos (8,1 FID 1 **LED U6 setzen** mit `farbe:uint8` 0 aus/1 grün/2 rot/3 gelb und `blinken:bool`; FID 2 **Sollwert melden** `wert:float32`; FID 3 **Test mit Rückmeldung**, Ende 1 s später über den Eingang; FID 4/5 **DO 2 EIN/AUS**, Ende erst, wenn die Rückmeldung des Gateways (`kbus/do/all`) den Zustand an DO 2 zeigt, sonst nach 3 s 1,8; FID 6 **AO 2 setzen** `spannung:float32` 0–10 V, Ende, wenn `kbus/ao/all` den Wert an AO 2 zeigt, Werte außerhalb 0–10 V werden nicht ausgegeben und enden mit 1,8), Housekeeping jede Sekunde (Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2, AO 2 als Istwert in V) und Ereignisse 5,3/5,1, wenn AI 1 über/unter 350 Ω geht. Schaltet die Front-LED U6, den Ausgang **DO 2** und den Analogausgang **AO 2** (750-597, 0–10 V): vor dem Import prüfen, ob DO 2 und AO 2 frei sind, sonst im Block „DO 2 (PUS)“ einen anderen Kanal wählen (Rückmeldung: `gw.do[Kanal − 1]` im Block „Rückmeldung DO 2“).
+- **Beispiel-Flow** `examples/egse-beispiel.json` (Tab „EGSE Beispiel“, Port 10025, APID 100): im Editor ☰ → Import → Datei. Enthält sechs Kommandos (8,1 FID 1 **LED U6 setzen** mit `farbe:uint8` 0 aus/1 grün/2 rot/3 gelb und `blinken:bool`; FID 2 **Sollwert melden** `wert:float32`; FID 3 **Test mit Rückmeldung**, Ende 1 s später über den Eingang; FID 4/5 **DO 2 EIN/AUS**, Ende erst, wenn die Rückmeldung des Gateways (`kbus/do/all`) den Zustand an DO 2 zeigt, sonst nach 3 s 1,8; FID 6 **AO 2 setzen** `spannung:float32` 0–10 V, Ende, wenn `kbus/ao/all` den Wert an AO 2 zeigt, Werte außerhalb 0–10 V werden nicht ausgegeben und enden mit 1,8), Housekeeping jede Sekunde (Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2, AO 2 als Istwert in V) und Ereignisse 5,3/5,1, wenn AI 1 über/unter 350 Ω geht. Schaltet die Front-LED U6, den Ausgang **DO 2** und den Analogausgang **AO 2** (750-597, 0–10 V): vor dem Import prüfen, ob DO 2 und AO 2 frei sind, sonst im Block „DO 2 (PUS)“ einen anderen Kanal wählen (Rückmeldung: `gw.do[Kanal − 1]` im Block „Rückmeldung DO 2“).
 - **PUS-Konsole** `tools/pus-konsole/pus_konsole.py`: kleine Test-Leitstelle mit Bedienoberfläche im Browser, nur Python 3. Liest Kommandoliste, APID, CRC, Zeitformat und Housekeeping-Struktur direkt aus dem Flow des PFC (Node-RED-Admin-API), verbindet sich per TCP mit dem Baustein, sendet TCs mit wählbaren Quittungs-Kennungen und zeigt Verifikationsberichte (mit Fehlertext), Housekeeping-Werte und Ereignisse an.
 
   ```bash
   python3 tools/pus-konsole/pus_konsole.py --pfc PFC_IP
   ```
 
-  Dann im Browser `http://127.0.0.1:8765` öffnen. Je Kommando ein Kasten mit Eingabefeldern für die Parameter und **Senden**; dazu die eingebauten Services (17,1, 3,27, 3,5, 3,6) und ein freies TC (Service, Subservice, Daten als Hex) zum Testen von Ablehnungen. Nach Änderungen am Baustein „Konfiguration neu vom PFC laden“. Mehrere EGSE-Bausteine: `--port` wählt den Baustein.
+  Im Wurzelordner des Repositorys starten (sonst den Pfad anpassen), dann im Browser `http://127.0.0.1:8765` öffnen, beenden mit Strg+C. Je Kommando ein Kasten mit Eingabefeldern für die Parameter und **Senden**; dazu die eingebauten Services (17,1, 3,27, 3,5, 3,6) und ein freies TC (Service, Subservice, Daten als Hex) zum Testen von Ablehnungen. Nach Änderungen am Baustein „Konfiguration neu vom PFC laden“. Mehrere EGSE-Bausteine: `--port` wählt den Baustein.
 
 Getestet am PFC300 (2026-12-04, Beispiel-Flow, Konsole auf dem Laptop): Housekeeping jede Sekunde mit Widerstand AI1 = 331,4 Ω, „Sollwert melden“ 12,5 → 1,1/1,3/1,7 und Sollwert 12,5 im nächsten 3,25, „Test mit Rückmeldung“ → 1,7 nach 1,0 s, FID 99 → 1,2 Code 7, 17,1 → 17,2, „LED U6 setzen“ rot blinkend → LED-Dienst erhält `rot:blink:400`, danach `aus`. „DO 2 EIN“/„DO 2 AUS“: 1,1 und 1,3 nach 6 ms, 1,7 nach 0,23 s (Rückmeldung des Gateways), DO 2 danach wieder aus. „AO 2 setzen“ 5,0 V → 1,7 nach 0,9 s, Rückmeldung 16384 roh = 5,000 V; 12,0 V → nicht ausgegeben, 1,8 Code 10 nach 3 s, AO 2 bleibt 5,0 V; 0,0 V → 1,7 nach 0,19 s.
 
@@ -1098,15 +1110,15 @@ Ohne `pfc-dateien.tar.gz`: im Editor ☰ → Importieren → gesicherte `flows.j
 - **Nur die Palette aktualisieren** (`node-red-pfc-logik`, eigene Flows bleiben unverändert). **(Rechner)** nach `./build.sh palette`:
 
   ```bash
-  scp pfc-install/node-red-pfc-logik-1.6.1.tgz root@PFC_IP:/home/nodered/data/
+  scp pfc-install/node-red-pfc-logik-1.6.2.tgz root@PFC_IP:/home/nodered/data/
   ```
 
   ```bash
-  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.6.1.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.6.1.tgz && docker restart nodered"
+  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.6.2.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.6.2.tgz && docker restart nodered"
   ```
 
   Prüfen: Editor → ☰ → Palette verwalten → `node-red-pfc-logik` zeigt die neue Version. Die alte `.tgz` in `/home/nodered/data/` kann gelöscht werden. Die Bausteine behalten ihre Einstellungen, Stromstoß-Zustände bleiben erhalten.
-- **Gateway:** `GW_COMMIT` in `build-images.sh` ändern, bauen (Abschnitt 6), kopieren, `WATCHDOG=2 sh install-gateway.sh`.
+- **Gateway:** `GW_COMMIT` in `build-images.sh` ändern, bauen (Abschnitt 6), kopieren, `WATCHDOG=2 sh install-gateway.sh` (mit `REG_WRITE=1`, wenn die Signalart des 750-471 schreibbar sein soll). Die Patches aus `pfc-install/patches/` spielt der Build automatisch ein. Passt ein Patch nicht zum neuen Commit, bricht der Build mit einer Meldung von `git apply` ab: dann den Patch anpassen. Ändert sich die Version, `VERSION` in `install-gateway.sh` angleichen.
 - **Firmware des PFC:** vorher sichern. Danach DAL-Version prüfen (6.3), Runtime = None prüfen (5.5), `docker ps` prüfen. Bei geänderter DAL-Version das Gateway neu bauen.
 
 ### 13.5 Zurück zu CODESYS (falls nötig)
@@ -1141,7 +1153,7 @@ Es darf nie gleichzeitig CODESYS (mit KBUS) und das Gateway laufen.
 |---|---|---|
 | **Reaktionszeit** | Ein Taster wirkt merklich verzögert. Gebraucht wird z. B. < 100 ms garantiert. | Logik-Takt 100 ms, Gesamtreaktion typisch 30–150 ms, nicht deterministisch |
 | **KBUS-Zeitverhalten** | `overruns` steigt, `maxCycleDuration` nahe Zykluszeit oder 40 ms | `kbus/bus/statistics` (13.3) |
-| **Fehlende Modulunterstützung** | Module ohne Kanäle (8.4), analoge Ausgänge, Zähler, serielle Module, Energiemessung nötig | `kbus/modules` |
+| **Fehlende Modulunterstützung** | Module ohne Kanäle (8.4), Zähler, serielle Module, Energiemessung nötig | `kbus/modules` |
 | **Funktionsumfang** | Gewünschte Funktionen (Zeitschaltuhr, Regler, Ablaufketten) gibt es nicht als Baustein, Flows werden unübersichtlich | Logik-Tabs im Editor |
 | **Last** | Node-RED-CPU dauerhaft hoch, Dashboard träge, Speicher knapp | `docker stats --no-stream` |
 | **Firmware-Update** | Gateway startet nach FW-Update nicht mehr (`opening the KBUS device failed`, Bibliotheksfehler) | `docker logs kbus-gateway` |
@@ -1155,10 +1167,9 @@ Es darf nie gleichzeitig CODESYS (mit KBUS) und das Gateway laufen.
 | Reaktionszeit | Takt im Inject „Takt 100 ms“ auf 50 ms senken. Im Gateway `MQTT_PUBLISH_MS` (Standard 20 ms) per `-e` in `install-gateway.sh` senken. KBUS-Zyklus 10 ms, wenn die Statistik es erlaubt. |
 | KBUS-Overruns | Zykluszeit erhöhen (bis 40 ms), Module reduzieren. Nicht genutzte komplexe Module entfernen. |
 | Neue Funktionsart | Erst Node-RED-Bibliothek prüfen (11.4), z. B. Zeitschaltuhren wie `node-red-contrib-cron-plus`. Sonst einen Baustein in `node-red-pfc-logik/pfc-logik.js` (Verhalten) und `pfc-logik.html` (Editor) ergänzen und das Paket neu bauen (11.1). |
-| Analoge Ausgänge | MQTT-Adapter um `kbus/ao/<n>/set` erweitern, Logik um AO-Abbild ergänzen |
 | Komplexe Module | Rohdaten über `kbus/module/<pos>/…` (Gateway-Handbuch, Abschnitt 4) |
 | Last | Takt der Seite „Module“ (Inject „Takt 1 s“) verlängern, weniger offene Dashboard-Clients |
-| Sicherheit im Netz | `adminAuth` für den Editor ([`settings-ergaenzung.js`](settings-ergaenzung.js)), Login für Mosquitto (Gateway-Handbuch, Abschnitt 2.2) |
+| Sicherheit im Netz | `adminAuth` für den Editor ([`settings-ergaenzung.js`](settings-ergaenzung.js)), Login für Mosquitto (Gateway-Handbuch, Abschnitt 2.2). Der TCP-Port des Bausteins EGSE PUS hat keine Anmeldung: nur im EGSE-Netz erreichbar machen bzw. in der PFC-Firewall auf die Leitstelle beschränken. |
 
 ### 14.3 Wege, wenn die Grenze bleibt
 
@@ -1202,7 +1213,7 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | Symptom | Ursache | Abhilfe |
 |---|---|---|
 | `docker pull`: `certificate has expired or is not yet valid` | Uhr des PFC falsch | NTP (5.3), notfalls `date -s` |
-| `install-gateway.sh`: „CODESYS-Runtime laeuft noch“ | Runtime nicht None | 5.5 |
+| `install-gateway.sh`: „CODESYS-Runtime laeuft noch“ | Runtime nicht None. Ältere Fassungen des Skripts meldeten das auch wegen `pp_codesys3` (WBM-Dienst, läuft immer) | 5.5; Skript aus dem aktuellen Repository verwenden |
 | Gateway-Log: `opening the KBUS device failed` | anderer KBUS-Master aktiv (CODESYS, alter Container) | Runtime None, `docker ps -a`, andere KBUS-Container entfernen |
 | Gateway-Log: Bibliotheks- oder `GLIBC`-Fehler | Firmware passt nicht zum Build | 6.3, neu bauen |
 | Gateway: `KBUS: 0 modules` oder `error code` ≠ 0 | Endmodul fehlt, Modul defekt, Versorgung | Aufbau prüfen (3), PFC spannungslos neu stecken |
@@ -1210,12 +1221,16 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | Modul ohne Kanäle | nicht unterstützt oder ohne Prozessdaten | 8.4 |
 | Dashboard nicht erreichbar | Container läuft nicht, Firewall | `docker ps`, `docker logs nodered`, WBM → Firewall 1880/TCP |
 | Dashboard: „I/O GESTÖRT“ | Gateway offline, Broker getrennt, Eingangsdaten > 500 ms alt | `docker ps`, `mosquitto_sub -t kbus/status -C 1`, Gateway-Log |
-| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.6.1.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.6.1.tgz && docker restart nodered` |
+| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.6.2.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.6.2.tgz && docker restart nodered` |
 | Stromstoß-Zustand oder Modul-Referenz nach Neustart weg | Kontext `persist` nicht aktiv oder < 5 s nach Änderung abgeschaltet | `grep -n 'contextStorage: {' /home/nodered/data/settings.js`, Log „Context store : 'persist'“ |
 | Ausgänge fallen alle 2 s ab | Watchdog aktiv, aber Node-RED schreibt nicht | `docker logs nodered`, Tab „I/O-Adapter MQTT“ aktiv? |
 | Baustein zeigt „DI/DO/AI/AO n existiert nicht“ | Kanal gibt es im aktuellen Aufbau nicht (z. B. nach Modulumbau) | Kanalnummer im Baustein korrigieren, deploy (8.3). Seite „Module“ zeigt die vorhandenen Kanäle. |
 | Seite „Module“ rot: Abweichung zur Referenz | Modul getauscht, umgesteckt, ausgefallen | Hardware prüfen (8.7). Bei gewolltem Umbau neue Referenz übernehmen. |
 | Zusatzpaket lässt sich nicht installieren | kein Internet, falsche Uhrzeit, nativer Code ohne arm64-Unterstützung | 5.3, 5.6, 11.4 |
+| Gateway-Log: `KBUS reports error code 4 (arg n, position n)`, danach `0 modules` und wiederholtes Einlesen | KBUS hinter Modul n unterbrochen, z. B. Modul beim Verdrahten bewegt, Endmodul lose | Module und Endmodul fest einrasten. Das Gateway liest den Bus selbst neu ein. Danach Statistik zurücksetzen (7.4). Beim Verdrahten an laufender Anlage vorher `docker stop kbus-gateway` |
+| PUS-Konsole: „keine Verbindung“ | Baustein EGSE PUS nicht im Flow oder deaktiviert, anderer Port, Firewall | Editor: Status unter dem Baustein (Port, Verbindungen), `--port`, WBM → Firewall |
+| Leitstelle erhält 1,2 mit Code 2 oder 4 | APID bzw. CRC-Einstellung von Leitstelle und Baustein passen nicht zusammen | APID und Haken „CRC“ im Baustein angleichen (11.5) |
+| EGSE-Kommando endet mit 1,8 Code 10 | Rückmeldung (Topic/Wert) kam nicht innerhalb des Zeitlimits | Topic des Rückmelde-Blocks und Wert im Kommando prüfen, Zeitlimit erhöhen |
 | `pfc-modbus-server` stürzt mit Segmentation fault ab | PFC200-32-Bit-Image passt nicht zum PFC300 | nicht verwenden (siehe README, „Warum dieser Weg“) |
 
 ---
@@ -1238,6 +1253,7 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | 1880/TCP | Node-RED Editor, Dashboard `/dashboard/module` (Modulübersicht mit I/O-Status) | ohne Login (siehe 14.2) |
 | 1883/TCP | MQTT | ohne Login, alle Schnittstellen |
 | 9001/TCP | MQTT WebSocket | nur 127.0.0.1, nur lesend |
+| 10025/TCP | Baustein EGSE PUS (Port im Baustein einstellbar, nur wenn eingesetzt) | ohne Login (siehe 14.2) |
 | 80/443 | WBM (WAGO) | Login |
 
 ### Wichtige MQTT-Topics
@@ -1246,7 +1262,9 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 |---|---|---|
 | `kbus/status` | Gateway → | `online` / `offline` (Last Will) |
 | `kbus/di/<n>`, `kbus/do/<n>`, `kbus/ai/<n>` | Gateway → | aktuelle Werte |
-| `kbus/do/all/set` | → Gateway | alle DO in einem Zyklus (Node-RED) |
+| `kbus/do/all/set`, `kbus/ao/all/set` | → Gateway | alle DO bzw. AO in einem Zyklus (Node-RED) |
+| `kbus/do/all`, `kbus/ao/all` | Gateway → | Rückmeldung: was am Modul ausgegeben wird |
+| `kbus/ai/<n>/status` | Gateway → | Statusbyte (Register 6) des AI-Kanals, Diagnose |
 | `kbus/do/<n>/set` | → Gateway | einzelner DO (Handtest) |
 | `kbus/modules` | Gateway → | Modulliste mit Kanälen |
 | `kbus/bus/statistics` | Gateway → | Zykluszeiten, Overruns, Fehler |
@@ -1267,3 +1285,4 @@ Vollständige Liste: Handbuch des Gateways, `docs/MANUAL.md` Abschnitt 3 (<https
 | `pfc-install/` | Installationsskripte; nach `./build.sh` auch Images, Palette und Flows |
 | `build/` | Arbeitsordner von `build-images.sh` (Gateway-Klon, WAGO-Header, Build-Log) |
 | `backup-pfc/` | eigene Sicherungen (13.1) |
+| `tools/pus-konsole/` | PUS-Konsole für den Arbeitsrechner (11.5) |

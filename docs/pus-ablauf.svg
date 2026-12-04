@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 500" width="1080" height="500" role="img" aria-label="Ablauf eines Kommandos: Die Leitstelle sendet TC 8,1 mit FID 4. Der Baustein prüft das Paket, meldet Annahme 1,1 und Start 1,3 und gibt die Nachricht an seinem Ausgang aus. Der Zyklus schaltet DO 2 über das Gateway, dessen Rückmeldung kommt über den Eingang des Bausteins zurück, dann meldet er Ende 1,7. Ohne Rückmeldung im Zeitlimit folgt 1,8 mit Code 10; fehlerhafte oder unbekannte TCs werden mit 1,2 abgelehnt, ohne etwas auszulösen.">
+<style>:root{--bg:#f4f6f4;--surface:#ffffff;--fg:#1b2420;--muted:#5b6862;--line:#c5cec9;--accent:#1d7656;--accent-soft:#e2f1ea;--warn:#b2441d;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}@media (prefers-color-scheme: dark){:root{--bg:#111614;--surface:#19201d;--fg:#e2e9e5;--muted:#93a199;--line:#34403a;--accent:#4fc79c;--accent-soft:#183229;--warn:#f0895c}}svg{color:var(--fg);font-family:var(--sans)} .bg{fill:var(--surface)}
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+.ext { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.out { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.grp { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.pfc { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+text { fill: var(--fg); font-size: 13px; }
+.t { font-weight: 600; }
+.s { font-size: 11.5px; fill: var(--muted); }
+.m { font-family: var(--mono); font-size: 11.5px; }
+.h { font-family: var(--mono); font-size: 11px; letter-spacing: .07em; fill: var(--muted); text-transform: uppercase; }
+.lbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.wl { font-size: 11px; fill: var(--warn); }
+.ln { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.la { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.lx { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.mk { fill: var(--fg); }
+.mka { fill: var(--accent); }
+.mkx { fill: var(--muted); }
+.lw { fill: none; stroke: var(--warn); stroke-width: 1.5; }
+.mkw { fill: var(--warn); }
+.life { fill: none; stroke: var(--line); stroke-width: 1.3; stroke-dasharray: 4 4; }
+</style>
+<rect class="bg" x="0" y="0" width="1080" height="500" rx="8"/>
+<defs>
+  <marker id="sab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="saba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sabx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkx" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sabw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkw" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="box" x="50" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="150" y="45" text-anchor="middle">Leitstelle / Konsole</text>
+<line class="life" x1="150" y1="60" x2="150" y2="486"/>
+<rect class="out" x="320" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="420" y="45" text-anchor="middle">Baustein EGSE PUS</text>
+<line class="life" x1="420" y1="60" x2="420" y2="486"/>
+<rect class="box" x="590" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="690" y="45" text-anchor="middle">Schaltbild</text>
+<line class="life" x1="690" y1="60" x2="690" y2="486"/>
+<rect class="box" x="850" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="950" y="45" text-anchor="middle">Gateway · DO 2</text>
+<line class="life" x1="950" y1="60" x2="950" y2="486"/>
+<line class="la" x1="150" y1="96" x2="416" y2="96" marker-end="url(#saba)"/>
+<text class="s" x="285.0" y="89" text-anchor="middle">TC 8,1 · FID 4 „DO 2 EIN“</text>
+<rect class="out" x="320" y="108" width="200" height="28" rx="3"/>
+<text class="s" x="420" y="127" text-anchor="middle">prüft Kopf, CRC, APID, FID, Länge</text>
+<line class="ln" x1="420" y1="166" x2="154" y2="166" marker-end="url(#sab)"/>
+<text class="s" x="285.0" y="159" text-anchor="middle">1,1 Annahme OK · nach 6 ms</text>
+<line class="ln" x1="420" y1="196" x2="154" y2="196" marker-end="url(#sab)"/>
+<text class="s" x="285.0" y="189" text-anchor="middle">1,3 Start OK</text>
+<line class="la" x1="420" y1="230" x2="686" y2="230" marker-end="url(#saba)"/>
+<text class="s" x="555.0" y="223" text-anchor="middle">Ausgang 4: msg „DO 2 EIN“</text>
+<line class="la" x1="690" y1="264" x2="946" y2="264" marker-end="url(#saba)"/>
+<text class="s" x="820.0" y="257" text-anchor="middle">Zyklus → kbus/do/all/set, DO 2 = 1</text>
+<line class="ln" x1="950" y1="298" x2="694" y2="298" marker-end="url(#sab)"/>
+<text class="s" x="820.0" y="291" text-anchor="middle">Rückmeldung kbus/do/all: DO 2 = 1</text>
+<line class="ln" x1="690" y1="332" x2="424" y2="332" marker-end="url(#sab)"/>
+<text class="s" x="555.0" y="325" text-anchor="middle">Eingang: topic „DO 2“ = true</text>
+<line class="la" x1="420" y1="366" x2="154" y2="366" marker-end="url(#saba)"/>
+<text class="s" x="285.0" y="359" text-anchor="middle">1,7 Ende OK · nach 0,23 s (gemessen)</text>
+<line class="grp" x1="20" y1="394" x2="1060" y2="394"/>
+<text class="h" x="40" y="414">Abweichungen</text>
+<line class="lw" x1="420" y1="440" x2="154" y2="440" marker-end="url(#sabw)"/>
+<text class="wl" x="285.0" y="433" text-anchor="middle">1,8 · Code 10</text>
+<text class="wl" x="436" y="444">keine Rückmeldung im Zeitlimit (hier 3 s)</text>
+<line class="lw" x1="420" y1="474" x2="154" y2="474" marker-end="url(#sabw)"/>
+<text class="wl" x="285.0" y="467" text-anchor="middle">1,2 · Code 1–8</text>
+<text class="wl" x="436" y="478">TC fehlerhaft oder nicht in der Kommandoliste: nichts wird ausgelöst</text>
+</svg>

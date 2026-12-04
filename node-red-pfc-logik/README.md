@@ -22,4 +22,4 @@ Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor drei Paletten:
 
 Voraussetzung ist der Flow mit Tab „PFC Zyklus“ und dem I/O-Adapter. Er stellt `global.io` und `global.hw` bereit und schreibt die in `global.doReq` und `global.aoReq` gemeldeten Ausgänge an das Gateway, inklusive sicherem Zustand. Details: `../ANLEITUNG.md`, Abschnitt 11.
 
-Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.6.1.tgz`.
+Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.6.2.tgz`.

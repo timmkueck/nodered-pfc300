@@ -154,10 +154,13 @@ def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("geschrieben:", path, len(data), "Nodes")
 
-# 1) Gesamtfassung: beide Adapter (Modbus aktiv, MQTT deaktiviert) + Beispiel
-write(OUT, nodes + example)
+# Beispiel-Tab nicht mehr im Flow, sondern zum Import in examples/ (nicht zwingend benötigt)
+write(pathlib.Path(__file__).resolve().parent.parent / "examples" / "logik-beispiel.json", example)
 
-# 2) PFC-Fassung: nur MQTT-Adapter, Beispiel. Kanalzahlen hier nur Startwerte bis zur ersten
+# 1) Gesamtfassung: beide Adapter (Modbus aktiv, MQTT deaktiviert)
+write(OUT, nodes)
+
+# 2) PFC-Fassung: nur MQTT-Adapter. Kanalzahlen hier nur Startwerte bis zur ersten
 #    Modulliste des Gateways (kbus/modules), danach übernimmt der Flow die erkannten Werte.
 if len(sys.argv) > 2:
     hw = {"DI": 4, "DO": 4, "AI": 0}
@@ -174,4 +177,4 @@ if len(sys.argv) > 2:
             assert "DI: %d," % hw["DI"] in s
             n["func"] = s
         pfc.append(n)
-    write(pathlib.Path(sys.argv[2]), pfc + example)
+    write(pathlib.Path(sys.argv[2]), pfc)

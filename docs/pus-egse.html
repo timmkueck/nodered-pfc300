@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PFC300 EGSE: PUS-Schnittstelle</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+/* Layout: technisches Datenblatt – schmale Textspalte, breite Diagramme, Tabelle als Referenz am Ende */
+:root {
+  --bg: #f4f6f4; --surface: #ffffff; --fg: #1b2420; --muted: #5b6862; --line: #c5cec9;
+  --accent: #1d7656; --accent-soft: #e2f1ea; --warn: #b2441d;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111614; --surface: #19201d; --fg: #e2e9e5; --muted: #93a199; --line: #34403a;
+  --accent: #4fc79c; --accent-soft: #183229; --warn: #f0895c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111614; --surface: #19201d; --fg: #e2e9e5; --muted: #93a199; --line: #34403a;
+  --accent: #4fc79c; --accent-soft: #183229; --warn: #f0895c; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px; }
+header { display: grid; gap: 10px; max-width: 70ch; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; font-weight: 600; text-wrap: balance; }
+h2 { font-size: 21px; margin: 0; font-weight: 600; text-wrap: balance; }
+p { margin: 0; max-width: 70ch; }
+.lead { color: var(--muted); }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+section { display: grid; gap: 14px; }
+.step { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.scroll { overflow-x: auto; }
+svg.d { display: block; width: 100%; min-width: 760px; height: auto; color: var(--fg); font-family: var(--sans); }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 90ch; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 26px; height: 14px; border: 1.5px solid var(--fg); border-radius: 2px; background: var(--surface); }
+.sw.ext { border-style: dashed; border-color: var(--muted); }
+.sw.out { border-color: var(--accent); background: var(--accent-soft); }
+.sw.warn { border: 0; height: 2px; background: var(--warn); }
+
+/* SVG-Elemente */
+.d .box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+.d .ext { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.d .out { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.d .grp { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.d .pfc { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+.d text { fill: var(--fg); font-size: 13px; }
+.d .t { font-weight: 600; }
+.d .s { font-size: 11.5px; fill: var(--muted); }
+.d .m { font-family: var(--mono); font-size: 11.5px; }
+.d .h { font-family: var(--mono); font-size: 11px; letter-spacing: .07em; fill: var(--muted); text-transform: uppercase; }
+.d .lbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.d .wl { font-size: 11px; fill: var(--warn); }
+.d .ln { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.d .la { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.d .lx { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.d .mk { fill: var(--fg); }
+.d .mka { fill: var(--accent); }
+.d .mkx { fill: var(--muted); }
+
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td:first-child { font-weight: 500; white-space: nowrap; }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.tablebox table { min-width: 640px; }
+.note { font-size: 13.5px; color: var(--muted); }
+
+.d .lw { fill: none; stroke: var(--warn); stroke-width: 1.5; }
+.d .mkw { fill: var(--warn); }
+.d .life { fill: none; stroke: var(--line); stroke-width: 1.3; stroke-dasharray: 4 4; }
+
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAGO PFC300 · Node-RED · EGSE</div>
+    <h1>PUS-Schnittstelle für ein EGSE</h1>
+    <p class="lead">Der Baustein <b>EGSE PUS</b> (Palette „EGSE“, Paket <code>node-red-pfc-logik</code> ab 1.6.1) macht den PFC zu einem Teilnehmer nach <b>PUS-C (ECSS-E-ST-70-41C)</b>. Telekommandos der Leitstelle lösen nur dann etwas im Schaltbild aus, wenn sie in der Kommandoliste des Bausteins stehen; die Werte angeschlossener Blöcke gehen regelmäßig als Housekeeping zurück. Ausführlich in der <a href="../ANLEITUNG.md#115-egse-schnittstelle-pus-c-baustein-egse-pus">Anleitung, Abschnitt 11.5</a>; Build und Installation: <a href="build-und-konfiguration.html">build-und-konfiguration.html</a>.</p>
+    <div class="key" aria-label="Legende">
+      <span><i class="sw"></i>Komponente</span>
+      <span><i class="sw out"></i>Baustein EGSE PUS bzw. Weg zur Hardware</span>
+      <span><i class="sw warn"></i>Fehler- bzw. Ablehnungsbericht</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="step">1 · AUFBAU</div>
+    <h2>Wer mit wem spricht</h2>
+    <figure>
+      <div class="scroll"><svg class="d" viewBox="0 0 1080 550" role="img" aria-label="Die Leitstelle oder die PUS-Konsole schickt Telekommandos per TCP an den Baustein EGSE PUS in Node-RED und erhält Telemetrie zurück. Der Baustein prüft jedes Paket und löst nur für Kommandos seiner Liste den passenden Ausgang aus. Die Ausgänge führen im Schaltbild zu Ausgang DO, AO, LED oder eigener Logik; der Zyklus schreibt sie über das kbus-gateway an die Module. Rückmeldungen des Gateways und Messwerte kommen über den Eingang des Bausteins zurück und beenden Kommandos bzw. füllen das Housekeeping.">
+<defs>
+  <marker id="pau" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="paua" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="paux" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkx" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="pauw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkw" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="grp" x="20" y="20" width="240" height="420" rx="6"/>
+<text class="h" x="36" y="42">Leitstelle · Arbeitsrechner</text>
+<rect class="box" x="36" y="56" width="208" height="84" rx="4"/>
+<text class="t" x="50" y="80">Leitstelle</text>
+<text class="s" x="50" y="100">eigene PUS-Software</text>
+<text class="s" x="50" y="118">TC senden, TM auswerten</text>
+<rect class="box" x="36" y="172" width="208" height="140" rx="4"/>
+<text class="t" x="50" y="196">PUS-Konsole</text>
+<text class="s m" x="50" y="216">tools/pus-konsole</text>
+<text class="s" x="50" y="234">Test-Leitstelle im Browser</text>
+<text class="s m" x="50" y="252">127.0.0.1:8765</text>
+<text class="s" x="50" y="278">sendet TC, zeigt 1,x,</text>
+<text class="s" x="50" y="296">3,25 und 5,x an</text>
+<path class="ln" d="M244,98 C284,98 284,120 312,120" marker-start="url(#pau)" marker-end="url(#pau)"/>
+<line class="la" x1="244" y1="204" x2="312" y2="204" marker-end="url(#paua)"/>
+<text class="lbl" x="262" y="197">TC</text>
+<line class="ln" x1="312" y1="236" x2="248" y2="236" marker-end="url(#pau)"/>
+<text class="lbl" x="262" y="252">TM</text>
+<polyline class="lx" points="140,312 140,404 296,404" marker-end="url(#paux)"/>
+<text class="lbl" x="148" y="382">Konfiguration lesen</text>
+<text class="lbl" x="148" y="396">GET :1880/flows</text>
+<rect class="grp" x="300" y="20" width="760" height="420" rx="6"/>
+<text class="h" x="316" y="42">Container nodered :1880</text>
+<rect class="out" x="316" y="56" width="250" height="220" rx="4"/>
+<text class="t" x="330" y="80">Baustein EGSE PUS</text>
+<text class="s m" x="330" y="100">TCP-Server :10025</text>
+<text class="s" x="330" y="126">prüft Kopf, APID, CRC, Länge</text>
+<text class="s" x="330" y="144">nur Kommandos der Liste</text>
+<text class="s" x="330" y="170">Annahme 1,1 · Start 1,3</text>
+<text class="s" x="330" y="188">Ende 1,7 bzw. Fehler 1,8</text>
+<text class="s" x="330" y="214">Housekeeping 3,25 · Ereignis 5,x</text>
+<text class="s" x="330" y="232">Verbindungstest 17,1 → 17,2</text>
+<text class="s" x="330" y="260">je Kommando ein Ausgang</text>
+<rect class="box" x="620" y="56" width="420" height="220" rx="4"/>
+<text class="t" x="636" y="80">Schaltbild (z. B. Tab „EGSE Beispiel“)</text>
+<rect class="box" x="636" y="96" width="180" height="32" rx="3"/>
+<text class="s" x="648" y="117">Ausgang DO 2</text>
+<rect class="box" x="836" y="96" width="188" height="32" rx="3"/>
+<text class="s" x="848" y="117">Eingang DI / AI</text>
+<line class="la" x1="566" y1="112" x2="632" y2="112" marker-end="url(#paua)"/>
+<rect class="box" x="636" y="138" width="180" height="32" rx="3"/>
+<text class="s" x="648" y="159">Ausgang AO 2</text>
+<rect class="box" x="836" y="138" width="188" height="32" rx="3"/>
+<text class="s" x="848" y="159">Grenzwert → Ereignis</text>
+<line class="la" x1="566" y1="154" x2="632" y2="154" marker-end="url(#paua)"/>
+<rect class="box" x="636" y="180" width="180" height="32" rx="3"/>
+<text class="s" x="648" y="201">LED U6</text>
+<rect class="box" x="836" y="180" width="188" height="32" rx="3"/>
+<text class="s" x="848" y="201">Rückmeldung DO 2</text>
+<line class="la" x1="566" y1="196" x2="632" y2="196" marker-end="url(#paua)"/>
+<rect class="box" x="636" y="222" width="180" height="32" rx="3"/>
+<text class="s" x="648" y="243">eigene Logik …</text>
+<rect class="box" x="836" y="222" width="188" height="32" rx="3"/>
+<text class="s" x="848" y="243">Rückmeldung AO 2</text>
+<line class="la" x1="566" y1="238" x2="632" y2="238" marker-end="url(#paua)"/>
+<rect class="box" x="316" y="316" width="250" height="100" rx="4"/>
+<text class="t" x="330" y="340">Eingang des Bausteins</text>
+<text class="s" x="330" y="362">msg.topic = HK-Parameter → 3,25</text>
+<text class="s" x="330" y="380">msg.topic = Rückmeldung → 1,7</text>
+<text class="s" x="330" y="398">msg.pusEvent → 5,1 … 5,4</text>
+<line class="ln" x1="441" y1="316" x2="441" y2="280" marker-end="url(#pau)"/>
+<polyline class="ln" points="930,254 930,366 570,366" marker-end="url(#pau)"/>
+<text class="lbl" x="764" y="358">Werte, Rückmeldungen</text>
+<rect class="out" x="636" y="384" width="180" height="44" rx="4"/>
+<text class="s t" x="648" y="405">Tab PFC Zyklus · 100 ms</text>
+<text class="s" x="648" y="421">sicherer Zustand</text>
+<line class="la" x1="726" y1="254" x2="726" y2="380" marker-end="url(#paua)"/>
+<text class="lbl" x="734" y="300">doReq · aoReq</text>
+<rect class="out" x="636" y="470" width="190" height="60" rx="4"/>
+<text class="t m" x="650" y="494">kbus-gateway</text>
+<text class="s" x="650" y="514">über mosquitto :1883</text>
+<rect class="box" x="870" y="470" width="170" height="60" rx="4"/>
+<text class="t" x="884" y="494">E/A-Module</text>
+<text class="s" x="884" y="514">DO, AO, DI, AI</text>
+<line class="la" x1="726" y1="428" x2="726" y2="466" marker-end="url(#paua)"/>
+<text class="lbl" x="734" y="446">kbus/do|ao/all/set</text>
+<line class="la" x1="828" y1="500" x2="866" y2="500" marker-start="url(#paua)" marker-end="url(#paua)"/>
+<polyline class="ln" points="812,470 812,460 1036,460 1036,248 1028,248" marker-end="url(#pau)"/>
+<text class="lbl" transform="rotate(90 1042 270)" x="1042" y="270">kbus/do/all · ao/all · di · ai</text>
+</svg></div>
+      <figcaption>Der Baustein ist ein TCP-Server (Port einstellbar, Standard 10025); im Datenstrom liegen CCSDS-Space-Packets direkt hintereinander. Jedes Kommando der Liste hat einen eigenen Ausgang. Über den Eingang kommen Messwerte (Housekeeping), Rückmeldungen (Ende eines Kommandos) und Ereignisse. Die PUS-Konsole liest Kommandoliste, APID, CRC und Zeitformat aus dem Flow, ist also immer passend zum Baustein. Die Sicherheitsstufen des PFC (Zyklus, Watchdog, Module) gelten unverändert auch für Kommandos der Leitstelle.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="step">2 · ABLAUF</div>
+    <h2>Ein Kommando von der Annahme bis zur Rückmeldung</h2>
+    <figure>
+      <div class="scroll"><svg class="d" viewBox="0 0 1080 500" role="img" aria-label="Ablauf eines Kommandos: Die Leitstelle sendet TC 8,1 mit FID 4. Der Baustein prüft das Paket, meldet Annahme 1,1 und Start 1,3 und gibt die Nachricht an seinem Ausgang aus. Der Zyklus schaltet DO 2 über das Gateway, dessen Rückmeldung kommt über den Eingang des Bausteins zurück, dann meldet er Ende 1,7. Ohne Rückmeldung im Zeitlimit folgt 1,8 mit Code 10; fehlerhafte oder unbekannte TCs werden mit 1,2 abgelehnt, ohne etwas auszulösen.">
+<defs>
+  <marker id="pab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="paba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="pabx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkx" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="pabw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mkw" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="box" x="50" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="150" y="45" text-anchor="middle">Leitstelle / Konsole</text>
+<line class="life" x1="150" y1="60" x2="150" y2="486"/>
+<rect class="out" x="320" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="420" y="45" text-anchor="middle">Baustein EGSE PUS</text>
+<line class="life" x1="420" y1="60" x2="420" y2="486"/>
+<rect class="box" x="590" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="690" y="45" text-anchor="middle">Schaltbild</text>
+<line class="life" x1="690" y1="60" x2="690" y2="486"/>
+<rect class="box" x="850" y="20" width="200" height="40" rx="4"/>
+<text class="t" x="950" y="45" text-anchor="middle">Gateway · DO 2</text>
+<line class="life" x1="950" y1="60" x2="950" y2="486"/>
+<line class="la" x1="150" y1="96" x2="416" y2="96" marker-end="url(#paba)"/>
+<text class="s" x="285.0" y="89" text-anchor="middle">TC 8,1 · FID 4 „DO 2 EIN“</text>
+<rect class="out" x="320" y="108" width="200" height="28" rx="3"/>
+<text class="s" x="420" y="127" text-anchor="middle">prüft Kopf, CRC, APID, FID, Länge</text>
+<line class="ln" x1="420" y1="166" x2="154" y2="166" marker-end="url(#pab)"/>
+<text class="s" x="285.0" y="159" text-anchor="middle">1,1 Annahme OK · nach 6 ms</text>
+<line class="ln" x1="420" y1="196" x2="154" y2="196" marker-end="url(#pab)"/>
+<text class="s" x="285.0" y="189" text-anchor="middle">1,3 Start OK</text>
+<line class="la" x1="420" y1="230" x2="686" y2="230" marker-end="url(#paba)"/>
+<text class="s" x="555.0" y="223" text-anchor="middle">Ausgang 4: msg „DO 2 EIN“</text>
+<line class="la" x1="690" y1="264" x2="946" y2="264" marker-end="url(#paba)"/>
+<text class="s" x="820.0" y="257" text-anchor="middle">Zyklus → kbus/do/all/set, DO 2 = 1</text>
+<line class="ln" x1="950" y1="298" x2="694" y2="298" marker-end="url(#pab)"/>
+<text class="s" x="820.0" y="291" text-anchor="middle">Rückmeldung kbus/do/all: DO 2 = 1</text>
+<line class="ln" x1="690" y1="332" x2="424" y2="332" marker-end="url(#pab)"/>
+<text class="s" x="555.0" y="325" text-anchor="middle">Eingang: topic „DO 2“ = true</text>
+<line class="la" x1="420" y1="366" x2="154" y2="366" marker-end="url(#paba)"/>
+<text class="s" x="285.0" y="359" text-anchor="middle">1,7 Ende OK · nach 0,23 s (gemessen)</text>
+<line class="grp" x1="20" y1="394" x2="1060" y2="394"/>
+<text class="h" x="40" y="414">Abweichungen</text>
+<line class="lw" x1="420" y1="440" x2="154" y2="440" marker-end="url(#pabw)"/>
+<text class="wl" x="285.0" y="433" text-anchor="middle">1,8 · Code 10</text>
+<text class="wl" x="436" y="444">keine Rückmeldung im Zeitlimit (hier 3 s)</text>
+<line class="lw" x1="420" y1="474" x2="154" y2="474" marker-end="url(#pabw)"/>
+<text class="wl" x="285.0" y="467" text-anchor="middle">1,2 · Code 1–8</text>
+<text class="wl" x="436" y="478">TC fehlerhaft oder nicht in der Kommandoliste: nichts wird ausgelöst</text>
+</svg></div>
+      <figcaption>Beispiel „DO 2 EIN“ aus <code>examples/egse-beispiel.json</code>, gemessen am PFC300. Das Ende (1,7) meldet der Baustein erst, wenn die Rückmeldung des Gateways den Zustand am Modul zeigt; ohne eingetragene Rückmeldung sofort nach dem Auslösen. Erfolgsberichte nur, wenn das jeweilige Quittungs-Bit im TC gesetzt ist.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="step">3 · PAKETE</div>
+    <h2>Aufbau von TC und TM</h2>
+    <figure>
+      <div class="scroll"><svg class="d" viewBox="0 0 1080 330" role="img" aria-label="Aufbau der Pakete: TC aus Primärkopf 6 Byte, Sekundärkopf 5 Byte mit PUS-Version, Quittungs-Bits, Service, Subservice und Quell-ID, Anwendungsdaten und CRC. TM aus Primärkopf, Sekundärkopf 7 Byte mit Nachrichtenzähler und Ziel-ID, Bordzeit im CUC-Format, Daten und CRC.">
+<text class="h" x="20" y="40">Telekommando (TC) · Leitstelle → PFC</text>
+<rect class="box" x="20" y="52" width="300" height="96" rx="3"/>
+<text class="t" x="32" y="74">Primärkopf · 6 Byte</text>
+<text class="s" x="32" y="94">Version 0 · Typ 1 (TC) · Sek.-Kopf 1</text>
+<text class="s" x="32" y="112">APID 11 Bit · Sequenz-Kennung 3</text>
+<text class="s" x="32" y="130">Sequenzzähler 14 Bit · Länge − 1</text>
+<rect class="box" x="320" y="52" width="250" height="96" rx="3"/>
+<text class="t" x="332" y="74">Sekundärkopf · 5 Byte</text>
+<text class="s" x="332" y="94">PUS-Version 2 · Quittung 4 Bit</text>
+<text class="s" x="332" y="112">Service · Subservice</text>
+<text class="s" x="332" y="130">Quell-ID 16 Bit</text>
+<rect class="out" x="570" y="52" width="380" height="96" rx="3"/>
+<text class="t" x="582" y="74">Anwendungsdaten</text>
+<text class="s" x="582" y="94">bei 8,1: Funktions-ID (1, 2 oder 4 Byte)</text>
+<text class="s" x="582" y="112">dann Parameter laut Kommandoliste</text>
+<text class="s" x="582" y="130">big endian, Länge muss genau passen</text>
+<rect class="box" x="950" y="52" width="110" height="96" rx="3"/>
+<text class="t" x="962" y="74">CRC · 2 Byte</text>
+<text class="s" x="962" y="94">CRC-16-CCITT</text>
+<text class="s" x="962" y="112">Start 0xFFFF</text>
+<text class="s" x="20" y="172">Quittungs-Bits: 8 = Annahme (1,1) · 4 = Start (1,3) · 2 = Fortschritt · 1 = Ende (1,7). Fehlerberichte (1,2 · 1,4 · 1,8) kommen immer.</text>
+<text class="h" x="20" y="206">Telemetrie (TM) · PFC → Leitstelle</text>
+<rect class="box" x="20" y="218" width="240" height="96" rx="3"/>
+<text class="t" x="32" y="240">Primärkopf · 6 Byte</text>
+<text class="s" x="32" y="260">Typ 0 (TM) · APID</text>
+<text class="s" x="32" y="278">Sequenzzähler je APID</text>
+<text class="s" x="32" y="296">Länge − 1</text>
+<rect class="box" x="260" y="218" width="260" height="96" rx="3"/>
+<text class="t" x="272" y="240">Sekundärkopf · 7 Byte</text>
+<text class="s" x="272" y="260">PUS-Version 2 · Zeitreferenz 0</text>
+<text class="s" x="272" y="278">Service · Subservice</text>
+<text class="s" x="272" y="296">Nachrichtenzähler · Ziel-ID</text>
+<rect class="box" x="520" y="218" width="165" height="96" rx="3"/>
+<text class="t" x="532" y="240">Bordzeit · CUC</text>
+<text class="s" x="532" y="260">4 + 2 Byte (einstellbar)</text>
+<text class="s" x="532" y="278">ab 1958, 2000 oder 1970</text>
+<rect class="out" x="685" y="218" width="265" height="96" rx="3"/>
+<text class="t" x="697" y="240">Daten</text>
+<text class="s" x="697" y="260">1,x: Request-ID 4 Byte (+ Code 2 Byte)</text>
+<text class="s" x="697" y="278">3,25: Struktur-ID + Werte der Liste</text>
+<text class="s" x="697" y="296">5,x: Ereignis-ID 2 Byte + Daten</text>
+<rect class="box" x="950" y="218" width="110" height="96" rx="3"/>
+<text class="t" x="962" y="240">CRC · 2 Byte</text>
+<text class="s" x="962" y="260">wie beim TC</text>
+</svg></div>
+      <figcaption>Alle Mehrbyte-Felder big endian. CRC und Zeitformat werden im Baustein eingestellt und müssen zur Leitstelle passen. Die Request-ID in den Berichten 1,x sind die ersten 4 Byte des TC (Paketkennung und Sequenzsteuerung).</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="step">4 · DIENSTE</div>
+    <h2>Was der Baustein versteht und sendet</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Service</th><th>Richtung</th><th>Bedeutung</th></tr></thead>
+      <tbody>
+        <tr><td>Kommandoliste</td><td>TC</td><td>beliebige Service/Subservice-Paare, bei 8,1 unterschieden über die Funktions-ID; Parameter <code>name:typ</code> (uint8/16/32, int8/16/32, float32/64, bool); je Eintrag ein Ausgang</td></tr>
+        <tr><td>1,1 · 1,3 · 1,7</td><td>TM</td><td>Annahme, Start, Ende erfolgreich (nur bei gesetztem Quittungs-Bit)</td></tr>
+        <tr><td>1,2 · 1,4 · 1,8</td><td>TM</td><td>Ablehnung bei Annahme, Start bzw. Ende, mit Fehlercode (immer)</td></tr>
+        <tr><td>3,5 · 3,6</td><td>TC</td><td>periodisches Housekeeping ein/aus. Daten: N (1 Byte) + N Struktur-IDs</td></tr>
+        <tr><td>3,27</td><td>TC</td><td>Housekeeping sofort einmal senden</td></tr>
+        <tr><td>3,25</td><td>TM</td><td>Housekeeping: Struktur-ID, dann die Werte in der Reihenfolge der Liste</td></tr>
+        <tr><td>5,1 … 5,4</td><td>TM</td><td>Ereignis mit Schwere 1–4: <code>msg.pusEvent = {id, severity, data}</code> am Eingang</td></tr>
+        <tr><td>17,1 → 17,2</td><td>TC/TM</td><td>Verbindungstest</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="step">5 · EINSTELLUNGEN</div>
+    <h2>Im Editor des Bausteins</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Feld</th><th>Wirkung</th><th>Standard</th></tr></thead>
+      <tbody>
+        <tr><td>Port, Adresse</td><td>TCP-Server; mehrere Verbindungen möglich, TM geht an alle</td><td>10025, alle Schnittstellen</td></tr>
+        <tr><td>APID</td><td>nur TCs mit diesem APID werden angenommen, TM tragen ihn</td><td>100</td></tr>
+        <tr><td>Ziel-ID der TM</td><td>für Housekeeping und Ereignisse; Berichte 1,x gehen an die Quell-ID des TC</td><td>0</td></tr>
+        <tr><td>CRC</td><td>Paketfehlerkontrolle CRC-16-CCITT in TC und TM</td><td>ein</td></tr>
+        <tr><td>Bordzeit</td><td>CUC, Epoche 1958, 2000 oder 1970, Bytes grob/fein; ohne Schaltsekunden</td><td>1958, 4 + 2 Byte</td></tr>
+        <tr><td>Feldgrößen</td><td>Funktions-ID und Struktur-ID je 1, 2 oder 4 Byte</td><td>2 und 2 Byte</td></tr>
+        <tr><td>Kommandos</td><td>Name, Service, Subservice, FID (bei 8,1 Pflicht), Parameter, Rückmeldung (Topic, Wert), Zeitlimit</td><td>Ende sofort, 10 s</td></tr>
+        <tr><td>Housekeeping</td><td>Struktur-ID, Takt in s, „beim Start ein“, Parameterliste (Topic des Blocks, Typ, Startwert)</td><td>SID 1, 1 s</td></tr>
+        <tr><td>Protokoll</td><td>jedes Paket als Hex im Node-RED-Log</td><td>aus</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="step">6 · FEHLERCODES</div>
+    <h2>Codes in 1,2 · 1,4 · 1,8</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Code</th><th>Bedeutung</th><th>Bericht</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Paketkopf ungültig (Version, Typ, Sekundärkopf-Kennung)</td><td>1,2</td></tr>
+        <tr><td>2</td><td>falscher APID</td><td>1,2</td></tr>
+        <tr><td>3</td><td>Länge passt nicht zum Paket oder zu den Parametern</td><td>1,2</td></tr>
+        <tr><td>4</td><td>CRC falsch</td><td>1,2</td></tr>
+        <tr><td>5</td><td>PUS-Version nicht 2</td><td>1,2</td></tr>
+        <tr><td>6</td><td>Service/Subservice nicht in der Liste</td><td>1,2</td></tr>
+        <tr><td>7</td><td>Funktions-ID nicht in der Liste</td><td>1,2</td></tr>
+        <tr><td>8</td><td>Parameter unzulässig (z. B. unbekannte Struktur-ID)</td><td>1,2</td></tr>
+        <tr><td>9</td><td>dasselbe Kommando läuft noch</td><td>1,4</td></tr>
+        <tr><td>10</td><td>Rückmeldung nicht im Zeitlimit</td><td>1,8</td></tr>
+        <tr><td>11</td><td>Ausführung abgelehnt (reserviert)</td><td>1,8</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Fehlercodes und einige Feldgrößen sind laut ECSS missionsspezifisch. Diese Festlegung gilt für den Baustein; sie muss zur Datenbasis der Leitstelle (MIB) passen.</p>
+  </section>
+
+  <section>
+    <div class="step">7 · AUSPROBIEREN</div>
+    <h2>Beispiel-Flow und PUS-Konsole</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Kommando</th><th>8,1 FID · Parameter</th><th>Wirkung im Beispiel</th></tr></thead>
+      <tbody>
+        <tr><td>LED U6 setzen</td><td>1 · <code>farbe:uint8</code>, <code>blinken:bool</code></td><td>Front-LED U6 (0 aus, 1 grün, 2 rot, 3 gelb)</td></tr>
+        <tr><td>Sollwert melden</td><td>2 · <code>wert:float32</code></td><td>Debug-Ausgabe, Wert im Housekeeping</td></tr>
+        <tr><td>Test mit Rückmeldung</td><td>3 · –</td><td>Ende 1,7 nach 1 s über den Eingang</td></tr>
+        <tr><td>DO 2 EIN / AUS</td><td>4 / 5 · –</td><td>schaltet DO 2, Ende bei passender Rückmeldung des Gateways</td></tr>
+        <tr><td>AO 2 setzen</td><td>6 · <code>spannung:float32</code></td><td>AO 2 (750-597) 0–10 V, Ende bei passender Rückmeldung, außerhalb des Bereichs 1,8</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Import: Editor ☰ → Import → <code>examples/egse-beispiel.json</code> (vorher prüfen, ob DO 2, AO 2 und LED U6 frei sind). Konsole im Wurzelordner des Repositorys starten: <code>python3 tools/pus-konsole/pus_konsole.py --pfc PFC_IP</code>, dann <code>http://127.0.0.1:8765</code> im Browser.</p>
+  </section>
+
+  <section>
+    <div class="step">8 · STAND UND GRENZEN</div>
+    <h2>Was gilt und was fehlt</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Punkt</th><th>Stand</th></tr></thead>
+      <tbody>
+        <tr><td>Geprüft</td><td>lokal mit simulierter Leitstelle (alle Dienste, Ablehnungen, geteilte TCP-Pakete) und am PFC300 mit Beispiel-Flow und Konsole: 17,1, Kommandos mit und ohne Rückmeldung, DO 2, AO 2, LED U6, Zeitlimit, Ablehnungen, Housekeeping mit echten Messwerten</td></tr>
+        <tr><td>Nicht geprüft</td><td>gegen eine echte Leitstelle bzw. deren Datenbasis (MIB)</td></tr>
+        <tr><td>Zugang</td><td>Der TCP-Port hat keine Anmeldung: nur im EGSE-Netz betreiben bzw. in der PFC-Firewall auf die Leitstelle beschränken.</td></tr>
+        <tr><td>Echtzeit</td><td>Annahme typisch wenige ms, Ende über die Hardware-Rückmeldung typisch 0,2–0,9 s; nicht deterministisch, kein Sicherheitssystem</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+</body>
+</html>

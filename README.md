@@ -2,16 +2,16 @@
 
 Logik und Konfiguration eines WAGO PFC300 (750-8302) laufen komplett in **Node-RED auf dem Controller**. Die E/A-Module am KBUS werden über das Open-Source-Projekt [`mqtt-kbus-gateway`](https://github.com/pfcdiederick/mqtt-kbus-gateway) angesprochen. CODESYS wird nicht gebraucht, die PLC-Runtime steht auf „None“. Im Betrieb ist kein Netzwerk nötig.
 
-- **Logik grafisch im Node-RED-Editor:** eigene Paletten „PFC300“ (Eingang DI/AI, Ausgang DO/AO, LEDs U1–U6) und „Logik“ (Stromstoß, Treppenlicht, Thermostat, Grenzwert, UND/ODER/NICHT, Verzögerung).
+- **Logik grafisch im Node-RED-Editor:** eigene Paletten „PFC300“ (Eingang DI/AI mit Signalarten °C, Ω, V, mA; Ausgang DO/AO; LEDs U1–U6) und „Logik“ (Stromstoß, Treppenlicht, Thermostat, Grenzwert, UND/ODER/NICHT, Verzögerung).
 - **Sicherer Zustand:** Ohne gültige Eingangsdaten schaltet der Zyklus alle Ausgänge ab. Fällt Node-RED aus, schaltet der Schreib-Watchdog des Gateways nach 2 s ab. Fällt das Gateway aus, schalten die Module nach 50 ms selbst ab.
-- **Modulübersicht im Browser** (`/dashboard/module`): automatisch erkannte Module mit Kanälen und Live-Werten, Abgleich mit einer gespeicherten Referenz-Bestückung.
-- **EGSE-Schnittstelle PUS-C** (ECSS-E-ST-70-41C): Baustein „EGSE PUS“ mit Kommandoliste im Editor, Verifikation, Housekeeping aus den Werten angeschlossener Blöcke, dazu eine PUS-Konsole für den Laptop.
+- **Modulübersicht im Browser** (`/dashboard/module`): automatisch erkannte Module mit Kanälen und Live-Werten, Diagnose der Analogmodule aus dem Statusregister (z. B. Drahtbruch, fehlende Feldversorgung), Abgleich mit einer gespeicherten Referenz-Bestückung, Signalart des 750-471 umstellbar.
+- **EGSE-Schnittstelle PUS-C** (ECSS-E-ST-70-41C): Baustein „EGSE PUS“ mit Kommandoliste im Editor, Verifikation, Housekeeping aus den Werten angeschlossener Blöcke, dazu eine PUS-Konsole für den Laptop. Übersicht: [`docs/pus-egse.html`](docs/pus-egse.html).
 - **Persistenz:** Stromstoß-Zustände, Modul-Referenz und Notizen überstehen Neustarts.
 - **Alles aus Quellen gebaut:** `./build.sh` erzeugt Container-Images, Node-Paket und Flows. Im Repository liegen keine fertigen Builds.
 
-Getestet an einem PFC300 750-8302 mit Firmware 04.10.06(32) und bis zu 18 Modulen (digitale Ein-/Ausgänge, 750-471/-483/-497/-450/-451/-498/-564/-597), Zyklus 20 ms ohne Überläufe.
+Getestet an einem PFC300 750-8302 mit Firmware 04.10.06(32) und bis zu 18 Modulen (digitale Ein-/Ausgänge, 750-471/-483/-497/-450/-451/-498/-564/-597), Zyklus 20 ms ohne Überläufe. Das Gateway ist um einen eigenen Patch erweitert (`pfc-install/patches/`, Signalart des 750-471 schreibbar).
 
-> **Kein Sicherheitssystem.** Node.js ist nicht echtzeitfähig (Reaktionszeit typisch 30–250 ms). Für Licht, Lüftung, Heizungsthermostate und Prototypen geeignet, **nicht** für Sicherheitsfunktionen, schnelle Zähler oder Antriebe. Editor, Dashboard (Port 1880) und MQTT (Port 1883) haben ohne weitere Einrichtung keine Anmeldung: nur in einem abgeschotteten Netz betreiben. Kein Produkt von WAGO, ohne Gewähr.
+> **Kein Sicherheitssystem.** Node.js ist nicht echtzeitfähig (Reaktionszeit typisch 30–250 ms). Für Licht, Lüftung, Heizungsthermostate, Prüfaufbauten und Prototypen geeignet, **nicht** für Sicherheitsfunktionen, schnelle Zähler oder Antriebe. Editor, Dashboard (Port 1880), MQTT (Port 1883) und die EGSE-Schnittstelle (Port 10025, wenn eingesetzt) haben ohne weitere Einrichtung keine Anmeldung: nur in einem abgeschotteten Netz betreiben. Kein Produkt von WAGO, ohne Gewähr.
 
 ## Aufbau
 
@@ -25,6 +25,7 @@ Getestet an einem PFC300 750-8302 mit Firmware 04.10.06(32) und bis zu 18 Module
  │ Container "nodered" :1880                                                │
  │   Logik-Tabs aus Bausteinen · Tab "PFC Zyklus" (100 ms, sicherer Zustand) │
  │   Tab "I/O-Adapter MQTT" · Tab "Modulübersicht" (/dashboard/module)       │
+ │   optional Baustein "EGSE PUS": PUS-C über TCP :10025 ◄── Leitstelle      │
  │ Container "pfc-led": Anwender-LEDs U1–U6                                 │
  └──────────────────────────────────────────────────────────────────────────┘
 ```
@@ -44,6 +45,14 @@ Getestet an einem PFC300 750-8302 mit Firmware 04.10.06(32) und bis zu 18 Module
 ![Datenfluss im Betrieb](docs/betrieb.svg)
 
 Alle drei Bilder mit Erläuterungen und einer Tabelle der PFC-Konfiguration: [`docs/build-und-konfiguration.html`](docs/build-und-konfiguration.html) (im Browser öffnen).
+
+**4. EGSE-Schnittstelle PUS-C** – Leitstelle bzw. PUS-Konsole, Baustein „EGSE PUS“ und Schaltbild; ein Kommando läuft von der Annahme (1,1) bis zur Rückmeldung der Hardware (1,7).
+
+![Aufbau der PUS-Schnittstelle](docs/pus-aufbau.svg)
+
+![Ablauf eines Kommandos](docs/pus-ablauf.svg)
+
+Mit Paketaufbau, Diensten, Fehlercodes und Bedienung der Konsole: [`docs/pus-egse.html`](docs/pus-egse.html) (im Browser öffnen).
 
 ## Schnellstart
 
@@ -74,14 +83,14 @@ Für die Installation braucht der PFC Internet (Docker Hub, npm), im Betrieb nic
 
 | Pfad | Inhalt |
 |---|---|
-| [`ANLEITUNG.md`](ANLEITUNG.md) | Anleitung: Hardware, Netzwerk, WBM, Bauen, Installation, KBUS-Module einlesen, Logik erstellen, Tests, Sicherung, Grenzen, Fehlersuche |
+| [`ANLEITUNG.md`](ANLEITUNG.md) | Anleitung: Hardware, Netzwerk, WBM, Bauen, Installation, KBUS-Module einlesen, Logik erstellen, EGSE-Schnittstelle, Tests, Sicherung, Grenzen, Fehlersuche |
 | [`build.sh`](build.sh) | baut Flows, Palette und Images nach `pfc-install/` |
-| [`pfc-install/`](pfc-install/) | Build-Skript der Images und Installationsskripte für den PFC |
-| [`node-red-pfc-logik/`](node-red-pfc-logik/) | Node-RED-Paket mit den Logikbausteinen |
+| [`pfc-install/`](pfc-install/) | Build-Skript der Images, Installationsskripte für den PFC, Gateway-Patch (`patches/`) |
+| [`node-red-pfc-logik/`](node-red-pfc-logik/) | Node-RED-Paket mit den Bausteinen (PFC300, Logik, EGSE PUS) |
 | [`flow-src/`](flow-src/) | Quellen der Flows (Function-Nodes, Dashboard-Seite) und `build_flows.py` |
-| [`examples/`](examples/) | Beispiel-Flow „EGSE Beispiel“ für den Baustein EGSE PUS (`egse-beispiel.json`, erzeugt mit `make_egse_beispiel.py`) |
+| [`examples/`](examples/) | Beispiel-Flows zum Import, nicht zwingend nötig: grafische Logik (`logik-beispiel.json`) und EGSE PUS (`egse-beispiel.json`, erzeugt mit `make_egse_beispiel.py`) |
 | [`tools/pus-konsole/`](tools/pus-konsole/) | PUS-Konsole: kleine Test-Leitstelle im Browser zum Senden von PUS-Telekommandos (Python 3) |
-| [`docs/`](docs/) | Übersicht als HTML-Seite und SVG-Bilder (Build, Installation, Betrieb) |
+| [`docs/`](docs/) | Übersichten als HTML-Seiten und SVG-Bilder: Build, Installation, Betrieb (`build-und-konfiguration.html`) und PUS-Schnittstelle (`pus-egse.html`) |
 | [`settings-ergaenzung.js`](settings-ergaenzung.js) | Kontextspeicher-Einstellung für `settings.js` (trägt `install-nodered.sh` automatisch ein) |
 
 ## Warum dieser Weg

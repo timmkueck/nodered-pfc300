@@ -45,12 +45,12 @@ text { fill: var(--fg); font-size: 13px; }
         <!-- Zeile palette -->
         <rect class="box" x="20" y="124" width="230" height="56" rx="4"/>
         <text class="t m" x="34" y="147">node-red-pfc-logik/</text>
-        <text class="s" x="34" y="167">Bausteine PFC300 + Logik</text>
+        <text class="s" x="34" y="167">Bausteine PFC300, Logik, EGSE</text>
         <rect class="box" x="320" y="124" width="220" height="56" rx="4"/>
         <text class="t" x="334" y="147">palette</text>
         <text class="s m" x="334" y="167">npm pack · node:22-alpine</text>
         <rect class="out" x="610" y="124" width="240" height="56" rx="4"/>
-        <text class="t m" x="624" y="147">node-red-pfc-logik-1.4.0.tgz</text>
+        <text class="t m" x="624" y="147">node-red-pfc-logik-1.6.2.tgz</text>
         <text class="s" x="624" y="167">Node-Paket für die Palette</text>
         <line class="ln" x1="250" y1="152" x2="316" y2="152" marker-end="url(#a1)"/>
         <line class="la" x1="540" y1="152" x2="606" y2="152" marker-end="url(#a1a)"/>
@@ -61,7 +61,7 @@ text { fill: var(--fg); font-size: 13px; }
         <text class="s" x="34" y="247">Commit und SDK-Tag fest</text>
         <rect class="box" x="320" y="204" width="220" height="212" rx="4"/>
         <text class="t" x="334" y="227">images</text>
-        <text class="s" x="334" y="252">1  Gateway klonen @3553939</text>
+        <text class="s" x="334" y="252">1  Gateway @3553939 + patches/</text>
         <text class="s" x="334" y="276">2  WAGO-Header laden</text>
         <text class="s" x="334" y="300">3  Header importieren</text>
         <text class="s" x="334" y="324">4  buildx linux/arm64</text>
