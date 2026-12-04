@@ -50,7 +50,13 @@ if (parts[1] === 'module' && parts[3] === 'reg' && parts[4] === 'value') {   // 
     return null;
 }
 const n = parseInt(parts[2], 10);
-if (!(n >= 1) || parts.length !== 3) return null;   // z. B. kbus/di/all, kbus/do/3/set, kbus/ai/1/status
+if (parts[1] === 'ai' && parts[3] === 'status' && n >= 1) {   // Statusbyte des AI-Kanals (Register 6, vom Gateway, retained)
+    const as = global.get('aiStatus') || [];
+    as[n - 1] = Number(msg.payload);
+    global.set('aiStatus', as);
+    return null;
+}
+if (!(n >= 1) || parts.length !== 3) return null;   // z. B. kbus/di/all, kbus/do/3/set
 const p = String(msg.payload);
 if (parts[1] === 'di') {
     io.di = io.di || [];

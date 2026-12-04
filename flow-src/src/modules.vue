@@ -62,8 +62,9 @@
       und erscheinen nicht oder ohne Kanäle. Digitale Module meldet der KBUS nur mit Kanalzahl, nicht mit Bestellnummer:
       die Bestellnummer in der Notizspalte eintragen, sie wird gespeichert.
       DO/AO-Werte sind die Rückmeldung des Gateways (was am Modul ausgegeben wird).
-      Bei Analogausgangsmodulen liest das Gateway reihum das Statusregister jedes Kanals (Diagnose, z. B. fehlende 24-V-Feldversorgung
-      beim 750-597 = rote LED 9, Drahtbruch beim 750-564); Aktualisierung etwa alle 3 s.
+      Diagnose der Analogmodule aus dem Statusregister jedes Kanals: Eingänge meldet das Gateway selbst (z. B. Drahtbruch / Fühler fehlt,
+      Messbereich über-/unterschritten), Ausgänge werden reihum etwa alle 3 s gelesen (z. B. fehlende 24-V-Feldversorgung beim 750-597
+      = rote LED 9, Drahtbruch beim 750-564). Digitale Module haben keine Register.
     </p>
   </div>
   <div v-else>warte auf Daten …</div>

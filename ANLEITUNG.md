@@ -102,7 +102,7 @@ Von `build.sh` erzeugt (nicht im Repository, siehe `.gitignore`):
 | Datei in `pfc-install/` | Inhalt |
 |---|---|
 | `kbus-gateway-3.5.1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
-| `node-red-pfc-logik-1.4.0.tgz` | Node-Paket mit den Logikbausteinen |
+| `node-red-pfc-logik-1.5.0.tgz` | Node-Paket mit den Logikbausteinen |
 | `flows.json` | Flow für den PFC (MQTT-Adapter, Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways, Beispiel-Tab grafische Logik ab Werk deaktiviert) |
 | `flows-modbus.json` | Gesamtfassung mit zusätzlichem Modbus-Adapter (für Weg 1/2/4 in Abschnitt 14) |
 
@@ -547,7 +547,7 @@ Vorgehen:
 
 - Das Gateway liefert **Rohwerte** 0…65535 (`kbus/ai/<n>`, `kbus/ao/<n>`). Node-RED wandelt Eingänge in vorzeichenbehaftete Werte −32768…32767 um.
 - WAGO-Standardformat: **Messbereichsendwert = 32767** (0x7FFF), z. B. 10 V = 32767, 20 mA = 32767. Temperaturmodule: **1 Digit = 0,1 °C** (215 = 21,5 °C).
-- Die Bausteine **Eingang AI** und **Ausgang AO** rechnen das über die **Signalart** in technische Werte um (°C, V, mA oder benutzerdefiniert). Details: Abschnitt 11.3.
+- Die Bausteine **Eingang AI** und **Ausgang AO** rechnen das über die **Signalart** in technische Werte um (°C, Ω, V, mA oder benutzerdefiniert). Details: Abschnitt 11.3.
 - Der Dashboard-Thermostat (Funktionsart 4) erwartet weiterhin den Rohwert in 0,1 °C. Der Baustein **Thermostat** arbeitet in °C.
 - **Messbereich bzw. Sensortyp** eines Moduls (Pt100/Pt1000/Ni1000 beim 750-450/451, Thermoelement-Typ beim 750-498, 0–10 V/±10 V/4–20 mA beim 750-471/497/564/597) wird **im Modul** eingestellt. Das Gateway kann das nicht. Werkzeug ist WAGO-I/O-CHECK (Windows), und dafür darf das Gateway den KBUS nicht belegen: vorher `docker stop kbus-gateway`, danach `docker start kbus-gateway`. Ob I/O-CHECK am PFC300 mit Runtime None funktioniert, ist **nicht geprüft**. Ohne Änderung gilt die Werkseinstellung des Moduls laut Datenblatt. **Lesen** geht dagegen ohne I/O-CHECK: Das Gateway liest Modulregister per MQTT (`kbus/module/<pos>/reg/get` mit `{"table":<Kanal−1>,"register":6}`, Antwort auf `kbus/module/<pos>/reg/value`; nur lesend). Register 6 ist das Statusbyte des Kanals; die Seite „Module“ zeigt es für Analogausgangsmodule an (Abschnitt Modulübersicht). Schreiben (Einstellungen ändern) kann das Gateway absichtlich nicht, und WAGO veröffentlicht die Belegung der Einstellregister nicht.
 
@@ -567,10 +567,10 @@ Alle Module laut WAGO-Modulindex. Prozessabbild nach WAGO-Standardformat. Am Ger
 | 750-515 | 4 DO Relais AC 250 V, 2 A, Schließer | 4 DO | Ausgang DO | Am Gerät geprüft ✔ |
 | 750-517 | 2 DO Relais AC 250 V, 1 A, **Wechsler** | 2 DO | Ausgang DO | |
 | 750-543 | 2 DO Relais (Schließer) | 2 DO | Ausgang DO | [Produktseite](https://www.wago.com/de/io-systeme/2-kanal-relaisausgang/p/750-543) |
-| 750-450 | 4 AI RTD (Pt100 u. a.), konfigurierbar | 4 AI | Eingang AI, Signalart **Temperatur** | Gateway liefert zusätzlich `kbus/module/<pos>/temperature/<n>` |
+| 750-450 | 4 AI RTD (Pt100 u. a.), konfigurierbar | 4 AI | Eingang AI, Signalart **Temperatur** oder **Widerstand in Ω** (18,5…390 Ω in Pt100-Einstellung) | Gateway liefert zusätzlich `kbus/module/<pos>/temperature/<n>` |
 | 750-451 | 8 AI RTD, konfigurierbar | 8 AI | Eingang AI, **Temperatur** | |
 | 750-498 | 8 AI Thermoelemente, konfigurierbar | 8 AI | Eingang AI, **Temperatur** | Thermoelement-Typ im Modul einstellen |
-| 750-471 | 4 AI Spannung/Strom, 16 Bit, galv. getrennt | 4 AI | Eingang AI, Signalart passend zum eingestellten Bereich | Bereich je Kanal im Modul |
+| 750-471 | 4 AI Spannung/Strom, 16 Bit, galv. getrennt | 4 AI | Eingang AI, Signalart passend zum eingestellten Bereich | Bereich je Kanal im Modul. Statusbyte 0x60 = Drahtbruch (< 1 mA, nur 4–20 mA) und 0x50 = Überlast werden auf der Seite „Module“ als Text angezeigt. |
 | 750-483 | 2 AI 0…30 V DC, differenziell | 2 AI | Eingang AI, **0…30 V** | Skalierung (30 V = 32767) laut Datenblatt prüfen |
 | 750-497 | 8 AI 0…10 V / ±10 V | 8 AI | Eingang AI, **0…10 V** oder **±10 V** | |
 | 750-564 | 4 AO Spannung/Strom, galvanisch getrennt | 4 AO ✔ (am Gerät erkannt, keine Statusdaten) | **Ausgang AO**, Signalart passend zum Modulbereich | Klemmen je Kanal: +AO/−AO (1/9, 3/11, 5/13, 7/15) und Sense +S/−S (2/10, 4/12, 6/14, 8/16). **Bezug ist −AO des Kanals, nicht 0 V des PFC.** Sense-Leitungen an +AO/−AO brücken, sonst rote Fehler-LED. Am Gerät (2026-12-02) offenbar auf **Stromausgang** eingestellt (offen gemessen 22,5 V). Bestätigung mit Lastwiderstand und Entscheidung Strom/Spannung stehen aus. |
@@ -595,7 +595,7 @@ Eigene Dashboard-Seite: **`http://PFC_IP:1880/dashboard/module`** (im Dashboard 
 |---|---|
 | Kopfzeile (farbig) | Ergebnis des Abgleichs: grün „entspricht der Referenz“, rot „n Abweichung(en)“, grau „noch keine Referenz“ |
 | Gateway-Zeile | Gateway online/offline, Zykluszeit, typische und maximale Zyklusdauer, Fehler, Overruns, Kanalzahlen DI/DO/AI/AO |
-| Tabelle, eine Zeile je KBUS-Modul | **Pos.** (1 = direkt neben dem PFC) · **erkannt**: Name laut Gateway (z. B. „digital 4DI“, „75x-597“) mit Art und bei Analogmodulen der vermuteten Bestellnummer · **Typcode** · **Bestellnr./Notiz** (frei eintragbar, wird gespeichert) · **Kanäle** (z. B. „AO 9–12“) · **aktuelle Werte** (DI/DO als Kästchen, grün = EIN; AI/AO als Rohwert mit % vom Endwert, Temperaturmodule in °C; „Fühlerfehler“ bei 32767/−32768, bei Widerstandsfühler-Modulen 750-450/-451/-461/-464 „Fühler fehlt / Drahtbruch“ ab 850,0 °C = Bereichsende, das zeigt ein offener Eingang) · bei **Analogausgangsmodulen** zusätzlich die **Diagnose** aus dem Statusregister jedes Kanals (reihum gelesen, ca. alle 3 s; 750-597: „Feldversorgung 24 V fehlt / zu niedrig“ = rote LED 9; 750-564: Drahtbruch/Ausgang offen, Kurzschluss, Verdrahtungsfehler, Feldversorgung; andere Module: Rohwert), Fehler auch als roter Kasten „Moduldiagnose“ oben · **Abgleich** |
+| Tabelle, eine Zeile je KBUS-Modul | **Pos.** (1 = direkt neben dem PFC) · **erkannt**: Name laut Gateway (z. B. „digital 4DI“, „75x-597“) mit Art und bei Analogmodulen der vermuteten Bestellnummer · **Typcode** · **Bestellnr./Notiz** (frei eintragbar, wird gespeichert) · **Kanäle** (z. B. „AO 9–12“) · **aktuelle Werte** (DI/DO als Kästchen, grün = EIN; AI/AO als Rohwert mit % vom Endwert, Temperaturmodule in °C, Widerstandsfühler-Module zusätzlich in Ω (Pt100-Kennlinie); „Fühlerfehler“ bei 32767/−32768, bei Widerstandsfühler-Modulen 750-450/-451/-461/-464 „Fühler fehlt / Drahtbruch“ ab 850,0 °C = Bereichsende, das zeigt ein offener Eingang) · bei **Analogmodulen** zusätzlich die **Diagnose** aus dem Statusregister jedes Kanals (Eingänge: vom Gateway gemeldet `kbus/ai/<n>/status`, Messbereich unter-/überschritten, Anwendergrenzen, Drahtbruch / Fühler fehlt; 750-471 mit eigener Tabelle laut Handbuch: Drahtbruch = Strom < 1 mA, nur in den Bereichen 4–20 mA und 3,6–21 mA, bei unbelegten Kanälen normal; Überlast = > 22 mA bzw. < −14 mA; Bereich unter-/überschritten; Anwendergrenzen; je Kanal wird nur der wichtigste Fehler gemeldet; Ausgänge: reihum gelesen, ca. alle 3 s, 750-597 „Feldversorgung 24 V fehlt / zu niedrig“ = rote LED 9, 750-564 Drahtbruch/Ausgang offen, Kurzschluss, Verdrahtungsfehler, Feldversorgung; andere AO-Module: Rohwert; digitale Module haben keine Register), Fehler auch als roter Kasten „Moduldiagnose“ oben · **Abgleich** |
 | rote Zeilen „— fehlt —“ | Module, die in der Referenz stehen, aber nicht mehr erkannt werden |
 
 **Hardware mit Software vergleichen:**
@@ -612,7 +612,7 @@ Hinweise:
 - Passive Module (Einspeisungen, Busverlängerung, Endmodul) erscheinen nicht oder ohne Kanäle (8.4).
 - Die Seite funktioniert nur mit dem MQTT-Adapter (kbus-gateway). Der Modbus-Adapter liefert keine Modulliste.
 - Lokal getestet (2026-12-02): Anzeige, Referenz übernehmen, Abweichung beim Entfernen eines Moduls, Notizen und Referenz nach Neustart erhalten. Am PFC300 eingespielt (2026-12-02): zeigt 750-597 (AO 1–8), 750-564 (AO 9–12), 4DO (DO 1–4), Zyklus 20 ms, 0 Fehler. Stand 2026-12-03: 18 Module (24 DI, 44 DO, 34 AI, 12 AO), Referenz übernommen, alle „passt“, Zyklusdauer 4,2–5,2 ms bei 20 ms, 0 Overruns; offene Pt100-Eingänge (750-450/-451) werden als „Fühler fehlt / Drahtbruch“ angezeigt.
-- AO-Diagnose (2026-12-03): lokal mit Testdaten geprüft (Abfrage reihum, Zuordnung der Antworten, Texte 750-597/750-564, unbekanntes Modul, Lesefehler, Gateway offline). Am PFC300: 750-597 ohne 24 V meldete 0x60 (= LED 9), nach Wiederherstellen „Status OK“; 750-564 ohne Last 0x50 „Drahtbruch / Ausgang offen“ auf allen Kanälen. KBUS-Statistik während der Abfrage unverändert (keine neuen Fehler/Overruns).
+- AO-Diagnose (2026-12-03): lokal mit Testdaten geprüft (Abfrage reihum, Zuordnung der Antworten, Texte 750-597/750-564, unbekanntes Modul, Lesefehler, Gateway offline). Am PFC300: 750-597 ohne 24 V meldete 0x60 (= LED 9), nach Wiederherstellen „Status OK“; 750-564 ohne Last 0x50 „Drahtbruch / Ausgang offen“ auf allen Kanälen. KBUS-Statistik während der Abfrage unverändert (keine neuen Fehler/Overruns). Erweitert auf Eingänge (2026-12-03): Register aller 12 Module gelesen; 7 Analogmodule liefern Status, Kennung (Register 8) und Firmware (Register 9), digitale Module haben keine Register. Anzeige am PFC300: offene Eingänge von 750-450/-451/-498/-471 als „Drahtbruch / Fühler fehlt (0x60)“, angeschlossener Kanal „Status OK“, 750-497 „Status OK“. 750-471 mit eigener Bit-Tabelle (2026-12-04): Mock-Test 0x60/0x50 → „Drahtbruch: Strom < 1 mA …“ und „Überlast …“; am PFC300 zeigen die offenen Kanäle AI 29–32 „alle AI: Drahtbruch: Strom < 1 mA“.
 
 ---
 
@@ -725,7 +725,7 @@ Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des 
 | Baustein | Farbe | Eingang → Ausgang | Einstellungen | Verhalten |
 |---|---|---|---|---|
 | **Eingang DI** | grün | – → `true/false` | DI-Nr., Name | sendet bei Änderung |
-| **Eingang AI** | grün | – → Zahl / `null` | AI-Nr., **Signalart**, Nachkommastellen, Totband, Name | Wert in technischer Einheit (°C, V, mA, benutzerdefiniert), sendet bei Änderung. `null` bei Fühlerfehler (nur Temperatur), fehlendem Kanal oder fehlenden Daten |
+| **Eingang AI** | grün | – → Zahl / `null` | AI-Nr., **Signalart**, Nachkommastellen, Totband, Name | Wert in technischer Einheit (°C, Ω, V, mA, benutzerdefiniert), sendet bei Änderung. `null` bei Fühlerfehler (nur Temperatur), fehlendem Kanal oder fehlenden Daten |
 | **Ausgang DO** | orange | `true/false` → – | DO-Nr., Name | schaltet den Ausgang |
 | **Ausgang AO** | orange | Zahl → – | AO-Nr., **Signalart**, Name | rechnet den Wert in den Rohwert um, begrenzt auf den Bereich. 0 bis zum ersten Wert und bei Störung. |
 | **Stromstoß** | blau | Signal → Signal | Name | jede steigende Flanke schaltet um. Zustand bleibt nach Neustart. `msg.topic = "reset"` → AUS. |
@@ -742,6 +742,7 @@ Node-RED selbst bringt keine UND-/ODER-Bausteine mit, deshalb sind sie Teil des 
 | Signalart | Rohwert → Wert | Module |
 |---|---|---|
 | Temperatur (nur AI) | 1 Digit = 0,1 °C, 32767/−32768 = Fühlerfehler. **Achtung:** Widerstandsfühler-Module (750-450/-451) melden einen offenen Eingang als 850,0 °C (Bereichsende). Ab Paket 1.4.0 erkennt der Baustein das über die Modulliste des Gateways und gibt `null` aus („Fühler fehlt / Drahtbruch“), der Thermostat schaltet dann aus. Mit dem Modbus-Adapter (keine Modulliste) bleibt es bei 850 | 750-450, -451, -498 |
+| Widerstand in Ω (nur AI) | Modul in **Werkseinstellung Pt100**: es misst den Widerstand und meldet ihn als Pt100-Temperatur (0,1 °C/Digit); der Baustein rechnet über die Pt100-Kennlinie (IEC 60751) zurück. Bereich 18,52 Ω (−200 °C) … 390,48 Ω (850 °C), Auflösung ca. 0,04 Ω, Genauigkeit ca. ±0,25 Ω (±0,6 K). Fehler und offener Eingang wie bei Temperatur → `null`. Größere Widerstände (Potentiometer 0…1,2 kΩ / 0…5 kΩ) nur nach Umstellen des Moduls mit WAGO-I/O-CHECK, dann „Benutzerdefiniert“ nach Handbuch. Ab Paket 1.5.0 | 750-450, -451 |
 | 0 … 10 V | 0…32767 → 0…10 V | 750-497, -471, -597, -564 |
 | ±10 V | −32768…32767 → −10…+10 V | 750-497, -471, -597, -564 |
 | 0 … 20 mA | 0…32767 → 0…20 mA | 750-471, -564 |
@@ -871,7 +872,7 @@ Der Node `trigger` steht in der Palette „Funktion“: „Sende“ `true` (bool
 
 Jedes Element braucht eine **Gruppe** auf einer Dashboard-Seite, z. B. eine neue Seite „Bedienung“ (im Element bei „Group“ → „Add new ui-group“). Es erscheint dann unter `http://PFC_IP:1880/dashboard/…`.
 
-Lokal getestet (Paket 1.3.0): erster `inject`-Klick → Stromstoß schaltet EIN, zweiter → AUS. Start mit gedrücktem Taster → kein Umschalten, nächster Tastendruck schaltet. Paket 1.4.0 (2026-12-03): **Eingang AI** mit Signalart Temperatur meldet bei Widerstandsfühler-Modulen (750-450/-451/-461/-464, erkannt über die Modulliste) ab 850,0 °C „Fühler fehlt / Drahtbruch“ und gibt `null` aus; Thermoelement-Module (750-498) und Betrieb ohne Modulliste unverändert (lokal mit Node 22 geprüft). Am PFC300 eingespielt (2026-12-03, nur Paket getauscht, eigene Flows erhalten) und mit einem vorübergehenden Test-Tab geprüft: AI 7 (750-450, offen) → `null`, AI 11 (750-451, offen) → `null`, AI 19 (750-498, 32767) → `null`, AI 1 (750-471) → 0.
+Lokal getestet (Paket 1.3.0): erster `inject`-Klick → Stromstoß schaltet EIN, zweiter → AUS. Start mit gedrücktem Taster → kein Umschalten, nächster Tastendruck schaltet. Paket 1.4.0 (2026-12-03): **Eingang AI** mit Signalart Temperatur meldet bei Widerstandsfühler-Modulen (750-450/-451/-461/-464, erkannt über die Modulliste) ab 850,0 °C „Fühler fehlt / Drahtbruch“ und gibt `null` aus; Thermoelement-Module (750-498) und Betrieb ohne Modulliste unverändert (lokal mit Node 22 geprüft). Am PFC300 eingespielt (2026-12-03, nur Paket getauscht, eigene Flows erhalten) und mit einem vorübergehenden Test-Tab geprüft: AI 7 (750-450, offen) → `null`, AI 11 (750-451, offen) → `null`, AI 19 (750-498, 32767) → `null`, AI 1 (750-471) → 0. Paket 1.5.0 (2026-12-03): neue Signalart **Widerstand in Ω** (Pt100-Kennlinie zurückgerechnet); lokal geprüft: 0 °C → 100,00 Ω, 100 °C → 138,51 Ω, 655,7 °C → 331,44 Ω, −200 °C → 18,52 Ω, 849,9 °C → 390,45 Ω, offen (850,0 °C) und 32767 → `null`. Die Seite „Module“ zeigt bei 750-450/-451 zusätzlich den Widerstand (am PFC300: AI 1 655,7 °C ≙ 331,44 Ω).
 
 ### 11.4 Zusätzliche Node-RED-Pakete installieren
 
@@ -1044,11 +1045,11 @@ Ohne `pfc-dateien.tar.gz`: im Editor ☰ → Importieren → gesicherte `flows.j
 - **Nur die Palette aktualisieren** (`node-red-pfc-logik`, eigene Flows bleiben unverändert). **(Rechner)** nach `./build.sh palette`:
 
   ```bash
-  scp pfc-install/node-red-pfc-logik-1.4.0.tgz root@PFC_IP:/home/nodered/data/
+  scp pfc-install/node-red-pfc-logik-1.5.0.tgz root@PFC_IP:/home/nodered/data/
   ```
 
   ```bash
-  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.4.0.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.4.0.tgz && docker restart nodered"
+  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.5.0.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.5.0.tgz && docker restart nodered"
   ```
 
   Prüfen: Editor → ☰ → Palette verwalten → `node-red-pfc-logik` zeigt die neue Version. Die alte `.tgz` in `/home/nodered/data/` kann gelöscht werden. Die Bausteine behalten ihre Einstellungen, Stromstoß-Zustände bleiben erhalten.
@@ -1156,7 +1157,7 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | Modul ohne Kanäle | nicht unterstützt oder ohne Prozessdaten | 8.4 |
 | Dashboard nicht erreichbar | Container läuft nicht, Firewall | `docker ps`, `docker logs nodered`, WBM → Firewall 1880/TCP |
 | Dashboard: „I/O GESTÖRT“ | Gateway offline, Broker getrennt, Eingangsdaten > 500 ms alt | `docker ps`, `mosquitto_sub -t kbus/status -C 1`, Gateway-Log |
-| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.4.0.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.4.0.tgz && docker restart nodered` |
+| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.5.0.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.5.0.tgz && docker restart nodered` |
 | Stromstoß-Zustand oder Modul-Referenz nach Neustart weg | Kontext `persist` nicht aktiv oder < 5 s nach Änderung abgeschaltet | `grep -n 'contextStorage: {' /home/nodered/data/settings.js`, Log „Context store : 'persist'“ |
 | Ausgänge fallen alle 2 s ab | Watchdog aktiv, aber Node-RED schreibt nicht | `docker logs nodered`, Tab „I/O-Adapter MQTT“ aktiv? |
 | Baustein zeigt „DI/DO/AI/AO n existiert nicht“ | Kanal gibt es im aktuellen Aufbau nicht (z. B. nach Modulumbau) | Kanalnummer im Baustein korrigieren, deploy (8.3). Seite „Module“ zeigt die vorhandenen Kanäle. |

@@ -67,8 +67,17 @@ module.exports = function (RED) {
         i420:   { r0: 0, v0: 4,  r1: 32767, v1: 20,  unit: 'mA', dec: 2, min: 0, max: 32767 },
         u030:   { r0: 0, v0: 0,  r1: 32767, v1: 30,  unit: 'V',  dec: 2, min: 0, max: 32767 },
         raw:    { r0: 0, v0: 0,  r1: 1,     v1: 1,   unit: '',   dec: 0, min: -32768, max: 32767 },
-        rawu:   { r0: 0, v0: 0,  r1: 1,     v1: 1,   unit: '',   dec: 0, min: 0, max: 65535, unsigned: true }
+        rawu:   { r0: 0, v0: 0,  r1: 1,     v1: 1,   unit: '',   dec: 0, min: 0, max: 65535, unsigned: true },
+        // Widerstand aus einem Widerstandsfühler-Modul in der Werkseinstellung Pt100 (750-450, -451 …): das Modul misst
+        // den Widerstand und liefert ihn als Pt100-Temperatur (0,1 °C/Digit); hier über die Pt100-Kennlinie
+        // (IEC 60751) zurückgerechnet. Bereich −200 … 850 °C = 18,52 … 390,48 Ω.
+        ohm:    { unit: 'Ω', dec: 2, fault: true, conv: (raw) => pt100Ohm(raw / 10) }
     };
+    // Pt100 nach IEC 60751 (Callendar-Van Dusen): Widerstand in Ω zu einer Temperatur in °C
+    function pt100Ohm(t) {
+        const A = 3.9083e-3, B = -5.775e-7, C = -4.183e-12;
+        return 100 * (1 + A * t + B * t * t + (t < 0 ? C * (t - 100) * t * t * t : 0));
+    }
     function sigOf(cfg) {
         if (cfg.signal === 'custom') {
             const n = (x, d) => (isFinite(Number(x)) ? Number(x) : d);
@@ -87,7 +96,7 @@ module.exports = function (RED) {
         const m = mods.find(x => x && x.channels && Array.isArray(x.channels.ai) && x.channels.ai.includes(ch));
         return !!m && RTD_TYPES.includes(m.typeCode);
     }
-    const toValue = (s, raw) => s.v0 + (raw - s.r0) * (s.v1 - s.v0) / (s.r1 - s.r0);
+    const toValue = (s, raw) => s.conv ? s.conv(raw) : s.v0 + (raw - s.r0) * (s.v1 - s.v0) / (s.r1 - s.r0);
     const toRaw = (s, v) => Math.round(s.r0 + (v - s.v0) * (s.r1 - s.r0) / (s.v1 - s.v0));
     const fmt = (s, v) => v.toFixed(s.dec) + (s.unit ? ' ' + s.unit : '');
 

@@ -7,7 +7,7 @@ Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor zwei Paletten:
 | Baustein | Ein/Aus | Funktion |
 |---|---|---|
 | Eingang DI | – / 1 | Digitaleingang, sendet `true/false` bei Änderung |
-| Eingang AI | – / 1 | Analogeingang, skaliert je Signalart (°C, V, mA, benutzerdefiniert), `null` bei Fehler |
+| Eingang AI | – / 1 | Analogeingang, skaliert je Signalart (°C, Ω, V, mA, benutzerdefiniert), `null` bei Fehler |
 | Ausgang DO | 1 / – | Digitalausgang |
 | Ausgang AO | 1 / – | Analogausgang, Wert je Signalart → Rohwert |
 | Stromstoß | 1 / 1 | steigende Flanke schaltet um, Zustand bleibt nach Neustart |
@@ -21,4 +21,4 @@ Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor zwei Paletten:
 
 Voraussetzung ist der Flow mit Tab „PFC Zyklus“ und dem I/O-Adapter. Er stellt `global.io` und `global.hw` bereit und schreibt die in `global.doReq` und `global.aoReq` gemeldeten Ausgänge an das Gateway, inklusive sicherem Zustand. Details: `../ANLEITUNG.md`, Abschnitt 11.
 
-Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.4.0.tgz`.
+Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.5.0.tgz`.

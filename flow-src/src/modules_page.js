@@ -5,46 +5,71 @@
 const TEMP_TYPES = [450, 451, 461, 464, 469, 498];     // Analogmodule mit 0,1 °C/Digit im Standardformat
 const RTD_TYPES = [450, 451, 461, 464];                // Widerstandsfühler (Pt/Ni): offener Eingang = Bereichsende 850,0 °C
 const RTD_OPEN = 8500;                                 // Rohwert ab dem „Fühler fehlt / Drahtbruch“ angezeigt wird
-// Statusregister 6 der Analogausgangsmodule (vom Gateway per Registerkommunikation gelesen, Tab MQTT-Adapter).
-// Bits laut WAGO-Handbuch des Moduls; Bit 7 = Registerkommunikation aktiv (kein Fehler). Unbekannte Module: Rohwert.
-const AO_BITS = {
+// Pt100 (Werkseinstellung 750-450/-451): Temperatur -> Widerstand nach IEC 60751, zusätzlich angezeigt
+const pt100Ohm = (t) => 100 * (1 + 3.9083e-3 * t - 5.775e-7 * t * t + (t < 0 ? -4.183e-12 * (t - 100) * t * t * t : 0));
+// Diagnose der Analogmodule aus Statusregister 6 je Kanal (Statusbyte laut WAGO-Handbuch; Bit 7 = RegCom, kein Fehler;
+// höhere Bits sind nicht dokumentiert und werden nur im Rohwert gezeigt):
+//  - Ausgänge (AO): vom Node "AO-Status abfragen" (Tab MQTT-Adapter) reihum gelesen -> global.aoStatus[pos][kanal-1] = {v, ts}
+//  - Eingänge (AI): vom Gateway selbst als kbus/ai/<n>/status veröffentlicht (retained, bei Änderung) -> global.aiStatus[n-1]
+const AI_BITS = { 0: 'Messbereich unterschritten', 1: 'Messbereich überschritten', 2: 'Anwendergrenze unterschritten',
+                  3: 'Anwendergrenze überschritten', 5: 'Drahtbruch / Fühler fehlt', 6: 'Sammelfehler' };   // 750-458/-498, -451, -486
+const STATUS_BITS = {
     597: { 5: 'Feldversorgung 24 V fehlt / zu niedrig', 6: 'Sammelfehler' },
-    564: { 1: 'Verdrahtungsfehler (Fremdspannung/Kurzschluss AO bzw. Sense)', 2: 'Verdrahtungsfehler AO− (Kurzschluss gegen 24 V)',
+    // 750-471 (4AI U/I, Handbuch Tab. 18/21/37): je Kanal nur EIN Fehler, Priorität Drahtbruch/Überlast > Bereich > Anwendergrenze
+    471: { 0: 'Messbereich unterschritten (4–20 mA: < 3 mA)', 1: 'Messbereich überschritten (> 21 mA bzw. > 10,4 V)',
+           2: 'Anwendergrenze unterschritten', 3: 'Anwendergrenze überschritten',
+           4: 'Überlast (> 22 mA bzw. < −14 mA)',
+           5: 'Drahtbruch: Strom < 1 mA (nur Bereich 4–20 mA / 3,6–21 mA, Kanal unbelegt?)', 6: 'Sammelfehler' },
+    564: { 1:'Verdrahtungsfehler (Fremdspannung/Kurzschluss AO bzw. Sense)', 2: 'Verdrahtungsfehler AO− (Kurzschluss gegen 24 V)',
            3: 'Kurzschluss', 4: 'Drahtbruch / Ausgang offen', 5: 'Feldversorgung fehlt / zu niedrig', 6: 'Sammelfehler' }
 };
 const MODULE_WIDE = [597];                            // meldet Feldversorgung nur im Status von Kanal 1, gilt für das ganze Modul
-const AO_STALE = 15000;                                // ms: ältere Statuswerte gelten als unbekannt
+const AO_STALE = 15000;                                // ms: ältere AO-Statuswerte gelten als unbekannt
 const aoStatus = global.get('aoStatus') || {};
+const aiStatus = global.get('aiStatus') || [];
 const hex = (v) => '0x' + v.toString(16).toUpperCase().padStart(2, '0');
-function aoDiag(m) {
-    const ao = (m.channels && m.channels.ao) || [];
-    if (!ao.length) return null;
+function decode(m, kind, raw) {
+    const v = raw & 0x7f;
+    if (!v) return { state: 'ok', txt: 'Status OK' };
+    const bits = STATUS_BITS[m.typeCode] || (kind === 'ai' ? AI_BITS : null);
+    let parts = [];
+    if (bits) {
+        for (let b = 6; b >= 0; b--) if (v & (1 << b)) parts.push(bits[b] || 'Bit ' + b);
+        if (parts.length > 1) parts = parts.filter(x => x !== 'Sammelfehler');   // Sammelfehler nur allein nennen
+    } else parts.push('siehe Handbuch des Moduls');
+    return { state: 'bad', txt: parts.join(', ') + ' (' + hex(v) + ')' };   // Rohwert ohne Bit 7 und undokumentierte höhere Bits
+}
+function modDiag(m, online) {
+    const c = m.channels || {};
+    const kind = (c.ao || []).length ? 'ao' : (c.ai || []).length ? 'ai' : null;
+    if (!kind) return null;
+    const list = c[kind];
     const st = aoStatus[m.position] || {};
-    const bits = AO_BITS[m.typeCode];
     const now = Date.now();
-    const ch = ao.map((n, t) => {
-        const s = st[t];
-        if (!s || now - s.ts > AO_STALE) return { n, state: 'unknown', txt: 'Status –' };
-        if (s.err) return { n, state: 'unknown', txt: 'Status nicht lesbar: ' + s.err };
-        const v = s.v & 0x7f;                          // Bit 7 (RegCom) ignorieren
-        if (!v) return { n, state: 'ok', txt: 'Status OK' };
-        let parts = [];
-        if (bits) {
-            for (let b = 6; b >= 0; b--) if (v & (1 << b)) parts.push(bits[b] || 'Bit ' + b);
-            if (parts.length > 1) parts = parts.filter(x => x !== 'Sammelfehler');   // Sammelfehler nur allein nennen
-        } else parts.push('siehe Handbuch des Moduls');
-        return { n, state: 'bad', v, txt: parts.join(', ') + ' (' + hex(v) + ')' };
+    const ch = list.map((n, t) => {
+        let raw;
+        if (kind === 'ao') {
+            const s = st[t];
+            if (!s || now - s.ts > AO_STALE) return { n, state: 'unknown' };
+            if (s.err) return { n, state: 'unknown', txt: 'Status nicht lesbar: ' + s.err };
+            raw = s.v;
+        } else {
+            raw = aiStatus[n - 1];
+            if (!online || typeof raw !== 'number' || isNaN(raw)) return { n, state: 'unknown' };
+        }
+        return Object.assign({ n }, decode(m, kind, raw));
     });
-    const bad = ch.filter(c => c.state === 'bad');
-    const known = ch.some(c => c.state !== 'unknown');
-    // gleiche Meldung auf allen Kanälen zusammenfassen
-    const uniq = [...new Set(bad.map(c => c.txt))];
-    let text = !known ? 'Status wird gelesen …' : !bad.length ? 'Status OK' : '';
+    const bad = ch.filter(x => x.state === 'bad');
+    const known = ch.some(x => x.state !== 'unknown');
+    const K = kind.toUpperCase();
+    // gleiche Meldung auf mehreren Kanälen zusammenfassen
+    const uniq = [...new Set(bad.map(x => x.txt))];
+    let text = !known ? (kind === 'ao' ? 'Status wird gelesen …' : 'kein Status vom Gateway') : !bad.length ? 'Status OK' : '';
     if (bad.length) text = uniq.map(u => {
-        const ns = bad.filter(c => c.txt === u).map(c => c.n);
-        const who = ns.length === ao.length && ao.length > 1 ? 'alle AO'
-            : MODULE_WIDE.includes(m.typeCode) && ns.length === 1 && ns[0] === ao[0] ? 'Modul'
-            : 'AO ' + ns.join(', ');
+        const ns = bad.filter(x => x.txt === u).map(x => x.n);
+        const who = ns.length === list.length && list.length > 1 ? 'alle ' + K
+            : MODULE_WIDE.includes(m.typeCode) && ns.length === 1 && ns[0] === list[0] ? 'Modul'
+            : K + ' ' + ns.join(', ');
         return who + ': ' + u;
     }).join(' · ');
     return { level: bad.length ? 'bad' : known ? 'ok' : 'grey', text, ch };
@@ -97,11 +122,11 @@ const rows = mods.map(m => {
         ai: (c.ai || []).map(n => { const raw = val(io.ai, n); return { n, raw, txt: typeof raw !== 'number' ? '–'
                 : isTemp ? (raw === 32767 || raw === -32768 ? 'Fühlerfehler'
                           : isRtd && raw >= RTD_OPEN ? 'Fühler fehlt / Drahtbruch (' + (raw / 10).toFixed(1) + ' °C)'
-                          : (raw / 10).toFixed(1) + ' °C')
+                          : (raw / 10).toFixed(1) + ' °C' + (isRtd ? ' ≙ ' + pt100Ohm(raw / 10).toFixed(2) + ' Ω (bei Pt100)' : ''))
                 : raw + ' (' + (raw / 327.67).toFixed(1) + ' %)' }; }),
         ao: (c.ao || []).map(n => { let raw = val(gw.ao, n); if (raw > 32767) raw -= 65536;
                 return { n, raw, txt: typeof raw !== 'number' ? '–' : raw + ' (' + (raw / 327.67).toFixed(1) + ' %)' }; }),
-        diag: aoDiag(m),
+        diag: modDiag(m, gw.status === 'online'),
         note: notes[m.position] || '',
         check,
         refText: r && check === 'geändert' ? (r.name + ', ' + (chText(r.channels || {}) || 'ohne Kanäle')) : ''

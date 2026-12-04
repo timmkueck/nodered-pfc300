@@ -14,6 +14,7 @@
     });
     const SIGNALS = {
         temp: 'Temperatur, 0,1 °C/Digit (750-450, -451, -498 …)',
+        ohm: 'Widerstand in Ω (750-450, -451 in Einstellung Pt100: 18,5 … 390 Ω)',
         u010: '0 … 10 V (750-497, -471, -597, -564)',
         u1010: '±10 V (750-497, -471, -597, -564)',
         i020: '0 … 20 mA (750-471, -564)',
@@ -23,7 +24,7 @@
         rawu: 'Rohwert, ohne Vorzeichen (0 … 65535)',
         custom: 'Benutzerdefiniert (zwei Punkte)'
     };
-    const UNIT = { temp: '°C', u010: 'V', u1010: 'V', i020: 'mA', i420: 'mA', u030: 'V', raw: '', rawu: '', custom: '' };
+    const UNIT = { temp: '°C', ohm: 'Ω', u010: 'V', u1010: 'V', i020: 'mA', i420: 'mA', u030: 'V', raw: '', rawu: '', custom: '' };
     const sigDefaults = {
         signal: { value: 'temp' },
         r0: { value: 0 }, v0: { value: 0 }, r1: { value: 32767 }, v1: { value: 100 }, unit: { value: '' }
@@ -32,11 +33,11 @@
         const sel = $('#node-input-signal');
         sel.empty();
         Object.keys(SIGNALS).forEach(function (k) {
-            if (k === 'temp' && !withTemp) return;
+            if ((k === 'temp' || k === 'ohm') && !withTemp) return;
             $('<option>').val(k).text(SIGNALS[k]).appendTo(sel);
         });
         const node = this;
-        sel.val(node.signal && (withTemp || node.signal !== 'temp') ? node.signal : (withTemp ? 'temp' : 'u010'));
+        sel.val(node.signal && (withTemp || (node.signal !== 'temp' && node.signal !== 'ohm')) ? node.signal : (withTemp ? 'temp' : 'u010'));
         const upd = function () { $('.pfc-custom-row').toggle(sel.val() === 'custom'); };
         sel.on('change', upd); upd();
     };
@@ -240,6 +241,7 @@
     <dt>channel <span class="property-type">number</span></dt><dd>AI-Nummer</dd></dl>
     <h3>Signalarten</h3>
     <ul><li><b>Temperatur</b>: 1 Digit = 0,1 °C, Standardformat der RTD- und Thermoelement-Module (750-450, -451, -498). 32767/−32768 = Fühlerfehler → <code>null</code>. Bei Widerstandsfühler-Modulen (750-450, -451, -461, -464) zusätzlich ab 850,0 °C (Bereichsende = offener Eingang / Drahtbruch) → <code>null</code>; das Modul wird über die Modulliste des Gateways erkannt (nur MQTT-Adapter).</li>
+        <li><b>Widerstand in Ω</b>: für Widerstandsfühler-Module (750-450, -451) in der <b>Werkseinstellung Pt100</b>. Das Modul misst den Widerstand und meldet ihn als Pt100-Temperatur; der Baustein rechnet über die Pt100-Kennlinie (IEC 60751) zurück. Bereich 18,52 Ω (−200 °C) … 390,48 Ω (850 °C), Auflösung ca. 0,04 Ω, Genauigkeit wie die Temperaturmessung (±0,6 K ≈ ±0,25 Ω). Kleiner/größer: Messbereich verlassen. Fehler wie bei Temperatur (Fühlerfehler, ab 850,0 °C bzw. 390,48 Ω offener Eingang → <code>null</code>). Für größere Widerstände (Potentiometer 0…1,2 kΩ / 0…5 kΩ) muss das Modul mit WAGO-I/O-CHECK umgestellt werden; dann Signalart „Benutzerdefiniert“ nach Handbuch.</li>
         <li><b>0…10 V, ±10 V, 0…20 mA, 4…20 mA, 0…30 V</b>: Messbereichsendwert = Rohwert 32767.</li>
         <li><b>Benutzerdefiniert</b>: Gerade durch zwei Punkte (Rohwert → Wert), z. B. 0 → 0 bar und 32767 → 10 bar.</li></ul>
     <p>Welcher Messbereich bzw. Sensortyp im Modul eingestellt ist (z. B. Pt100/Pt1000, Thermoelement Typ K, 0–10 V/4–20 mA beim 750-471), wird <b>im Modul</b> mit WAGO-I/O-CHECK festgelegt. Die Signalart hier muss dazu passen.</p>
