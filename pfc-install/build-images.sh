@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Baut auf dem Arbeitsrechner (Linux, Docker mit buildx) die beiden Container-Images für den PFC300:
-#   kbus-gateway-3.5.1-arm64.tar.gz   (pfcdiederick/mqtt-kbus-gateway, KBUS <-> MQTT)
+#   kbus-gateway-3.5.1-reg1-arm64.tar.gz (pfcdiederick/mqtt-kbus-gateway + patches/, KBUS <-> MQTT)
 #   kbus-mosquitto-arm64.tar.gz       (MQTT-Broker mit eingebauter Konfiguration)
 # und legt sie in diesem Ordner ab (plus SHA256SUMS).
 #
@@ -25,7 +25,13 @@ if [[ ! -d "$WORK/mqtt-kbus-gateway/.git" ]]; then
     git clone "$GW_REPO" "$WORK/mqtt-kbus-gateway"
 fi
 git -C "$WORK/mqtt-kbus-gateway" fetch --quiet origin
-git -C "$WORK/mqtt-kbus-gateway" checkout --quiet "$GW_COMMIT"
+git -C "$WORK/mqtt-kbus-gateway" checkout --quiet --force "$GW_COMMIT"   # verwirft alte Patches
+# Eigene Erweiterungen (patches/*.patch), z. B. gesichertes Schreiben der 750-471-Signalart
+for p in "$HERE"/patches/*.patch; do
+    [[ -e "$p" ]] || continue
+    git -C "$WORK/mqtt-kbus-gateway" apply "$p"
+    echo "    Patch $(basename "$p")"
+done
 VERSION=$(tr -d ' \n' < "$WORK/mqtt-kbus-gateway/VERSION")
 echo "    Version $VERSION"
 

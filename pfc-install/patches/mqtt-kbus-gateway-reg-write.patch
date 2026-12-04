@@ -1,0 +1,608 @@
+Erweiterung von mqtt-kbus-gateway 3.5.1 (Commit 3553939) um GESICHERTES Schreiben von
+Modulregistern, nur für die Einstellungen einer festen Liste (zurzeit: 750-471, Register 32,
+Bits 0..3 = Signalart des Kanals laut Handbuch Tabelle 19).
+
+- aus, solange MQTT_REG_WRITE nicht 1 ist (Standard 0); dann wird reg/set nicht abonniert
+- kbus/module/<pos>/reg/set {"table":<Kanal-1>,"register":32,"value":0..7,"unlock":false,"id":"x"}
+- das Gateway liest das Register, ersetzt nur die erlaubten Bits, schreibt (mit "unlock":true
+  vorher Codewort 0x1235 in Register 31, danach 0), liest zurück und meldet auf
+  kbus/module/<pos>/reg/value {"write":true,"before":..,"value":..,"changed":..,"ok":..}
+- ok nur, wenn der zurückgelesene Wert stimmt; sonst "write had no effect"
+- Simulation: KBUS_SIM_POS1_TYPE=471 und KBUS_SIM_REG_WRITE_FAIL=1 zum Testen
+- Version 3.5.1-reg1
+
+Wird von build-images.sh nach dem Auschecken mit "git apply" eingespielt.
+
+diff --git a/VERSION b/VERSION
+index d5c0c99..a16dd59 100755
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-3.5.1
++3.5.1-reg1
+diff --git a/src/backend.h b/src/backend.h
+index 583d995..3534b5f 100755
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -43,6 +43,10 @@ struct kbus_backend {
+     // no such table) or KBUS_REG_UNAVAILABLE (no register API in the firmware libraries).
+     int  (*reg_read)(kbus_backend_t *self, uint16_t terminal, uint16_t table, uint16_t reg,
+                      uint16_t count, uint16_t *buf, uint16_t *n);
++    // Register WRITE of ONE register (optional, NULL = not available). Only used by the
++    // guarded reg/set of mqtt_io.c (MQTT_REG_WRITE=1, whitelist). Same return codes.
++    int  (*reg_write)(kbus_backend_t *self, uint16_t terminal, uint16_t table, uint16_t reg,
++                      uint16_t value);
+     void *priv;
+ };
+ 
+diff --git a/src/backend_adi.c b/src/backend_adi.c
+index d3340c4..921a5e2 100755
+--- a/src/backend_adi.c
++++ b/src/backend_adi.c
+@@ -66,6 +66,7 @@ typedef struct {
+     // optional: register communication (D-Bus to libpackbus, which serves it in this process)
+     __typeof__(&ldkc_KbusRegisterRequest_CreateWorkerThread) reg_worker;
+     __typeof__(&ldkc_KbusRegisterRequest_Read)               reg_read;
++    __typeof__(&ldkc_KbusRegisterRequest_Write)              reg_write;   // optional
+     int reg_worker_started;
+     int reg_warned;
+ #endif
+@@ -122,6 +123,7 @@ static int resolve_symbols(adi_priv_t *p)
+     // Optional: without them only the register access is missing.
+     *(void **)(&p->reg_worker) = dlsym(RTLD_DEFAULT, "ldkc_KbusRegisterRequest_CreateWorkerThread");
+     *(void **)(&p->reg_read)   = dlsym(RTLD_DEFAULT, "ldkc_KbusRegisterRequest_Read");
++    *(void **)(&p->reg_write)  = dlsym(RTLD_DEFAULT, "ldkc_KbusRegisterRequest_Write");
+     if ((p->reg_worker == NULL || p->reg_read == NULL) && !p->reg_warned++)
+         LOG_WARN("register communication not found in the WAGO libraries: no register access");
+ #endif
+@@ -377,6 +379,33 @@ static int adi_reg_read(kbus_backend_t *self, uint16_t terminal, uint16_t table,
+ #endif
+ }
+ 
++// Register write of ONE register (guarded reg/set only, see mqtt_io.c). Same serialisation
++// as adi_reg_read.
++static int adi_reg_write(kbus_backend_t *self, uint16_t terminal, uint16_t table, uint16_t reg,
++                         uint16_t value)
++{
++#ifdef HAVE_KBUS_REGISTERS
++    adi_priv_t *p = self->priv;
++    if (p->reg_worker == NULL || p->reg_write == NULL)
++        return KBUS_REG_UNAVAILABLE;
++    if (!p->dev_open)
++        return KBUS_REG_FAILED;
++    if (!p->reg_worker_started) {
++        p->reg_worker();
++        p->reg_worker_started = 1;
++        LOG_INFO("register communication ready");
++    }
++    tldkc_KbusRegisterRequestData rq = { .Terminal = terminal, .Table = table, .Register = reg, .Length = 1 };
++    u16 v = value;
++    if (p->reg_write(&rq, &v) != Request_Ok)
++        return KBUS_REG_FAILED;
++    return KBUS_REG_OK;
++#else
++    (void)self; (void)terminal; (void)table; (void)reg; (void)value;
++    return KBUS_REG_UNAVAILABLE;
++#endif
++}
++
+ static void adi_close(kbus_backend_t *self)
+ {
+     adi_priv_t *p = self->priv;
+@@ -401,6 +430,7 @@ kbus_backend_t *backend_adi_create(const gw_config_t *cfg)
+     backend.exchange = adi_exchange;
+     backend.close    = adi_close;
+     backend.reg_read = adi_reg_read;
++    backend.reg_write = adi_reg_write;
+     backend.priv     = &priv;
+     return &backend;
+ }
+diff --git a/src/backend_sim.c b/src/backend_sim.c
+index 8abd635..532a9c8 100755
+--- a/src/backend_sim.c
++++ b/src/backend_sim.c
+@@ -39,6 +39,8 @@ static pthread_mutex_t sim_lock = PTHREAD_MUTEX_INITIALIZER;
+ static kbus_module_t   sim_mods[8];
+ static size_t          sim_count;
+ static uint8_t         sim_in[32];
++static uint16_t        sim_reg[8][8][2];   // [terminal-1][table][0 = reg 31, 1 = reg 32], for reg/set tests
++static int             sim_reg_init;
+ 
+ static int hotplug_present(void)
+ {
+@@ -71,8 +73,17 @@ static int sim_open(kbus_backend_t *self, kbus_module_t *m, size_t max_modules,
+     if (n > max_modules)
+         n = max_modules;
+     memcpy(m, node, n * sizeof(node[0]));
++    const char *t1 = getenv("KBUS_SIM_POS1_TYPE");       // reg/set test: e.g. 471 at position 1
++    if (t1 != NULL && *t1 != '\0')
++        m[0].type = (uint16_t)strtoul(t1, NULL, 10);
+     pthread_mutex_lock(&sim_lock);
+-    memcpy(sim_mods, node, n * sizeof(node[0]));
++    memcpy(sim_mods, m, n * sizeof(node[0]));
++    if (!sim_reg_init) {
++        for (size_t a = 0; a < 8; ++a)
++            for (size_t b = 0; b < 8; ++b)
++                sim_reg[a][b][1] = 0xBF64;               // like a real 750-471 in 4..20 mA
++        sim_reg_init = 1;
++    }
+     sim_count = n;
+     pthread_mutex_unlock(&sim_lock);
+     *module_count = n;
+@@ -219,6 +230,8 @@ static int sim_reg_read(kbus_backend_t *self, uint16_t terminal, uint16_t table,
+                     v = m->type;
+                 else if (r == 30)
+                     v = (uint16_t)(m->type * 10u);
++                else if ((r == 31 || r == 32) && terminal <= 8 && table < 8)
++                    v = sim_reg[terminal - 1][table][r - 31];
+                 else if (r == 6 && m->type == 450) {
+                     const size_t b = m->in_offset_bits / 8u + 2u * table;
+                     const int16_t w = (int16_t)(sim_in[b] | (sim_in[b + 1] << 8));
+@@ -234,6 +247,28 @@ static int sim_reg_read(kbus_backend_t *self, uint16_t terminal, uint16_t table,
+     return rc;
+ }
+ 
++// Write: registers 31 and 32 only (KBUS_SIM_REG_WRITE_FAIL=1: accepted but without effect,
++// like a module that ignores the write).
++static int sim_reg_write(kbus_backend_t *self, uint16_t terminal, uint16_t table, uint16_t reg,
++                         uint16_t value)
++{
++    (void)self;
++    usleep(20000);
++    pthread_mutex_lock(&sim_lock);
++    int rc = KBUS_REG_FAILED;
++    if (terminal >= 1 && terminal <= sim_count && terminal <= 8 && table < 8 &&
++        !(sim_mods[terminal - 1].type & 0x8000u) && (reg == 31 || reg == 32)) {
++        const char *f = getenv("KBUS_SIM_REG_WRITE_FAIL");
++        if (f == NULL || *f != '1')
++            sim_reg[terminal - 1][table][reg - 31] = value;
++        LOG_INFO("simulation: register write module %u table %u register %u = 0x%04x",
++                 terminal, table, reg, value);
++        rc = KBUS_REG_OK;
++    }
++    pthread_mutex_unlock(&sim_lock);
++    return rc;
++}
++
+ static void sim_close(kbus_backend_t *self)
+ {
+     (void)self;
+@@ -244,7 +279,7 @@ kbus_backend_t *backend_sim_create(const gw_config_t *cfg)
+     (void)cfg;
+     static kbus_backend_t backend = {
+         .name = "simulation", .open = sim_open, .exchange = sim_exchange,
+-        .close = sim_close, .reg_read = sim_reg_read, .priv = NULL,
++        .close = sim_close, .reg_read = sim_reg_read, .reg_write = sim_reg_write, .priv = NULL,
+     };
+     return &backend;
+ }
+diff --git a/src/config.c b/src/config.c
+index 22eba75..a416f67 100755
+--- a/src/config.c
++++ b/src/config.c
+@@ -78,6 +78,7 @@ void config_load(gw_config_t *cfg)
+     cfg->mqtt_priority    = env_int("MQTT_PRIORITY", 0, 0, 99);
+     cfg->watchdog_s       = env_int("MQTT_WATCHDOG_S", 0, 0, 3600);
+     cfg->raw_min_ms       = env_int("MQTT_RAW_MIN_MS", 100, 0, 60000);
++    cfg->reg_write        = env_int("MQTT_REG_WRITE", 0, 0, 1);
+     cfg->ai_status_ms     = env_int("MQTT_AI_STATUS_MS", 1000, 0, 3600000);
+     if (cfg->ai_status_ms > 0 && cfg->ai_status_ms < 1000) {
+         LOG_WARN("MQTT_AI_STATUS_MS=%d is below 1000: register 6 is read at most once per second, using 1000",
+diff --git a/src/config.h b/src/config.h
+index 3bd159f..54d15c8 100755
+--- a/src/config.h
++++ b/src/config.h
+@@ -23,6 +23,8 @@ typedef struct {
+     int         mqtt_priority;      // MQTT_PRIORITY      (default 0): SCHED_FIFO priority of the MQTT thread, 0 = normal
+     int         raw_min_ms;         // MQTT_RAW_MIN_MS    (default 100): <prefix>/module/<pos>/in at most once per
+                                     //   N ms per module (the latest bytes always follow); 0 = every change
++    int         reg_write;          // MQTT_REG_WRITE     (default 0 = off): 1 = <prefix>/module/<pos>/reg/set for the
++                                    //   whitelisted settings only (mqtt_io.c: 750-471 signal type, register 32 bits 0..3)
+     int         ai_status_ms;       // MQTT_AI_STATUS_MS  (default 1000, minimum 1000; 0 = off): <prefix>/ai/<n>/status,
+                                     //   register 6 of every analog input channel read at most once per N ms
+     int         watchdog_s;         // MQTT_WATCHDOG_S    (default 0 = off): no write and no <prefix>/watchdog/set
+diff --git a/src/gateway.c b/src/gateway.c
+index 253fa4c..1d27642 100755
+--- a/src/gateway.c
++++ b/src/gateway.c
+@@ -473,6 +473,20 @@ int gateway_reg_read(uint16_t pos, uint16_t table, uint16_t reg, uint16_t count,
+     return rc;
+ }
+ 
++int gateway_reg_write(uint16_t pos, uint16_t table, uint16_t reg, uint16_t value)
++{
++    if (gw.be == NULL || gw.be->reg_write == NULL)
++        return GW_EUNAVAILABLE;
++    pthread_mutex_lock(&gw.reg_lock);
++    int rc = GW_EOFFLINE;
++    if (gw.bus_open) {
++        const int r = gw.be->reg_write(gw.be, pos, table, reg, value);
++        rc = r == KBUS_REG_OK ? GW_OK : r == KBUS_REG_UNAVAILABLE ? GW_EUNAVAILABLE : GW_EFAILED;
++    }
++    pthread_mutex_unlock(&gw.reg_lock);
++    return rc;
++}
++
+ size_t gateway_channel_count(io_kind_t kind) { return gw.ch_count[kind]; }
+ 
+ const io_channel_t *gateway_channel(io_kind_t kind, size_t number)
+diff --git a/src/gateway.h b/src/gateway.h
+index 1120d03..8070ba7 100755
+--- a/src/gateway.h
++++ b/src/gateway.h
+@@ -80,6 +80,8 @@ int                  gateway_module_output(size_t mi, const uint8_t *buf, size_t
+ // (request failed), GW_EUNAVAILABLE (no register API), GW_EOFFLINE (bus not open).
+ int                  gateway_reg_read(uint16_t pos, uint16_t table, uint16_t reg, uint16_t count,
+                                       uint16_t *buf, uint16_t *n);
++// Register write of ONE register (guarded reg/set only). Same rules and codes as gateway_reg_read.
++int                  gateway_reg_write(uint16_t pos, uint16_t table, uint16_t reg, uint16_t value);
+ void                 gateway_module_name(const kbus_module_t *m, char *buf, size_t len);
+ void                 gateway_stats(gw_stats_t *out);
+ void                 gateway_reset_stats(void);   // cycles, errors, maximum values and overruns back to 0
+diff --git a/src/mqtt_io.c b/src/mqtt_io.c
+index ff997b8..9ac9ff5 100755
+--- a/src/mqtt_io.c
++++ b/src/mqtt_io.c
+@@ -410,10 +410,35 @@ static void reg_reply(unsigned long pos, long table, long reg, int ok, uint16_t
+     pub(t, p, 0);
+ }
+ 
++// Answer to a reg/set: {"table":0,"register":32,"write":true,"before":..,"value":..,"changed":..,"ok":..}
++static void reg_set_reply(const regcom_result_t *r)
++{
++    char p[320], t[64];
++    size_t b = (size_t)snprintf(p, sizeof(p), "{\"table\":%u,\"register\":%u,\"write\":true",
++                                r->table, r->reg);
++    if (r->before_valid)
++        b += (size_t)snprintf(p + b, sizeof(p) - b, ",\"before\":%u,\"value\":%u,\"changed\":%s",
++                              (unsigned)r->before, (unsigned)r->value, r->changed ? "true" : "false");
++    b += (size_t)snprintf(p + b, sizeof(p) - b, ",\"ok\":%s", r->ok ? "true" : "false");
++    if (!r->ok)
++        b += (size_t)snprintf(p + b, sizeof(p) - b, ",\"error\":\"%s\"", r->error);
++    if (r->id[0])
++        b += (size_t)snprintf(p + b, sizeof(p) - b, ",\"id\":%s", r->id);
++    snprintf(p + b, sizeof(p) - b, "}");
++    snprintf(t, sizeof(t), "module/%u/reg/value", r->pos);
++    pub(t, p, 0);
++}
++
+ static void publish_reg_results(void)
+ {
+     regcom_result_t r;
+     while (regcom_pop_result(&r)) {
++        if (r.write) {
++            reg_set_reply(&r);
++            LOG_INFO("register write module %u table %u register %u: %s%s", r.pos, r.table, r.reg,
++                     r.ok ? (r.changed ? "ok" : "unchanged") : "failed: ", r.ok ? "" : r.error);
++            continue;
++        }
+         reg_reply(r.pos, r.table, r.reg, r.ok, r.value, r.error, r.id);
+         if (m.cfg->mqtt_log >= 2 || (!r.ok && m.cfg->mqtt_log >= 1))
+             LOG_INFO("register read module %u table %u register %u: %s%s", r.pos, r.table, r.reg,
+@@ -1051,6 +1076,107 @@ static void on_reg_get(const char *t, const char *pos_s, const char *p, size_t l
+     reg_reply(pos, table, reg, 0, 0, err, id);
+ }
+ 
++// <prefix>/module/<pos>/reg/set {"table":0,"register":32,"value":3,"unlock":false,"id":"x"}:
++// write a module setting (register communication). Off unless MQTT_REG_WRITE=1, and only
++// the settings of this whitelist: everything else is rejected. The gateway reads the
++// register, replaces only the bits of the mask, writes and reads back (regcom.c).
++typedef struct {
++    uint16_t type;          // module type code
++    uint16_t reg;           // register
++    uint16_t mask;          // bits that may change
++    uint16_t max;           // largest value for these bits
++    const char *what;
++} reg_set_rule_t;
++static const reg_set_rule_t reg_set_rules[] = {
++    // 750-471 manual, table 19: register 32 bits 0..3 = signal type of the channel
++    // (0 off, 1 0-10 V, 2 +-10 V, 3 0-20 mA, 4 4-20 mA, 5 3.6-21 mA, 6 +-20 mA, 7 +-200 mV)
++    { 471, 32, 0x000F, 7, "750-471 signal type" },
++};
++
++static void on_reg_set(const char *t, const char *pos_s, const char *p, size_t len)
++{
++    char *end = NULL;
++    const unsigned long pos = strtoul(pos_s, &end, 10);
++    if (end == pos_s || *end != '/' || pos == 0 || pos > 255)
++        return;
++    char j[256], id[REGCOM_ID_MAX] = "", sid[64];
++    long table = -1, reg = -1, value = -1, num;
++    int present = 0, unlock = 0;
++    const char *err = NULL;
++    if (len >= sizeof(j)) {
++        err = "request too long";
++    } else {
++        memcpy(j, p, len);
++        j[len] = '\0';
++        const char *idv = json_value(j, "id");
++        if (idv && *idv == '"') {
++            if (json_str(j, "id", sid, sizeof(sid)) != 0)
++                err = "id must be a short string without escapes";
++            else
++                snprintf(id, sizeof(id), "\"%s\"", sid);
++        } else if (idv) {
++            if (json_num(j, "id", &num, &present) != 0)
++                err = "id must be a string or an integer";
++            else
++                snprintf(id, sizeof(id), "%ld", num);
++        }
++        if (!err && (json_num(j, "table", &num, &present) != 0 || !present || num < 0 || num > 255))
++            err = "expected \\\"table\\\": 0..255";
++        else if (!err)
++            table = num;
++        if (!err && (json_num(j, "register", &num, &present) != 0 || !present || num < 0 || num > 63))
++            err = "expected \\\"register\\\": 0..63";
++        else if (!err)
++            reg = num;
++        if (!err && (json_num(j, "value", &num, &present) != 0 || !present || num < 0 || num > 65535))
++            err = "expected \\\"value\\\"";
++        else if (!err)
++            value = num;
++        if (!err) {
++            const char *u = json_value(j, "unlock");
++            unlock = u != NULL && strncmp(u, "true", 4) == 0;
++        }
++    }
++    size_t nmod = 0, mi;
++    const kbus_module_t *mods = gateway_modules(&nmod);
++    for (mi = 0; mi < nmod && mods[mi].position != pos; ++mi)
++        ;
++    if (!err && mi == nmod)
++        err = "no module at this position";
++    const reg_set_rule_t *rule = NULL;
++    if (!err) {
++        for (size_t k = 0; k < sizeof(reg_set_rules) / sizeof(reg_set_rules[0]); ++k)
++            if (reg_set_rules[k].type == mods[mi].type && reg_set_rules[k].reg == reg)
++                rule = &reg_set_rules[k];
++        if (rule == NULL)
++            err = "not allowed: only whitelisted settings can be written (750-471 register 32)";
++        else if (table >= (long)(mods[mi].channel_count ? mods[mi].channel_count : 1))
++            err = "no such channel table on this module";
++        else if (value > rule->max)
++            err = "value out of range for this setting";
++    }
++    if (!err) {
++        const int r = regcom_request_write((uint16_t)pos, (uint16_t)table, (uint16_t)reg, rule->mask,
++                                           (uint16_t)value, unlock, id);
++        if (r == 0) {
++            LOG_INFO("accepted %s: %s, table %ld, value %ld%s", t, rule->what, table, value,
++                     unlock ? ", with code word" : "");
++            return;                                     // answered by publish_reg_results()
++        }
++        err = r == -1 ? "busy: too many requests" : "register access not available";
++    }
++    LOG_WARN("rejected %s: %s", t, err);
++    regcom_result_t rr;
++    memset(&rr, 0, sizeof(rr));
++    rr.pos = (uint16_t)pos;
++    rr.table = table < 0 ? 0 : (uint16_t)table;
++    rr.reg = reg < 0 ? 0 : (uint16_t)reg;
++    rr.write = 1;
++    rr.error = err;
++    snprintf(rr.id, sizeof(rr.id), "%s", id);
++    reg_set_reply(&rr);
++}
++
+ // ---------------------------------------------------------------------------
+ // 750-671 stepper drivers (stepper.c)
+ // ---------------------------------------------------------------------------
+@@ -1235,6 +1361,17 @@ static void on_message(void *ctx, const char *t, const char *p, size_t len, int
+             on_reg_get(t, rest + 7, p, len);
+             return;
+         }
++        if (rl > 15 && strcmp(rest + rl - 8, "/reg/set") == 0) {                  // module/<pos>/reg/set
++            if (m.state != ST_RUN || !m.cfg->reg_write || !m.cfg->write_enable)
++                return;
++            if (retained) {
++                LOG_WARN("ignoring retained request %s: publish it WITHOUT the retain flag "
++                         "(delete it with: mosquitto_pub -r -n -t '%s')", t, t);
++                return;
++            }
++            on_reg_set(t, rest + 7, p, len);
++            return;
++        }
+         if (rl > 23 && strcmp(rest + rl - 16, "/stepper/cmd/set") == 0) {          // module/<pos>/stepper/cmd/set
+             if (m.state != ST_RUN)
+                 return;
+@@ -1387,6 +1524,15 @@ static int finish_cleanup(void)
+         if (mqtt_subscribe(&m.cli, rf, 1) != 0)
+             return -1;
+     }
++    if (m.cfg->reg_write && m.cfg->write_enable) {   // guarded register writes (on_reg_set)
++        char w0[160];
++        snprintf(w0, sizeof(w0), "%s/module/+/reg/set", m.cfg->topic_prefix);
++        const char *wf[1] = { w0 };
++        if (mqtt_subscribe(&m.cli, wf, 1) != 0)
++            return -1;
++        LOG_WARN("register WRITES enabled (MQTT_REG_WRITE=1): %s/module/<pos>/reg/set, whitelist only",
++                 m.cfg->topic_prefix);
++    }
+     regcom_drop_results();                             // answers to requests of the lost connection
+     // Frames received while there was no broker connection are old: not published.
+     uint8_t frame[SERIAL_BUF];
+diff --git a/src/regcom.c b/src/regcom.c
+index c610bd1..c1e9718 100644
+--- a/src/regcom.c
++++ b/src/regcom.c
+@@ -14,6 +14,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <time.h>
++#include <unistd.h>
+ 
+ typedef struct {
+     uint16_t n;              // AI channel number (1-based)
+@@ -24,6 +25,8 @@ typedef struct {
+ typedef struct {
+     uint16_t pos, table, reg;
+     char     id[REGCOM_ID_MAX];
++    int      write, unlock;
++    uint16_t mask, value;
+ } req_t;
+ 
+ static struct {
+@@ -61,6 +64,7 @@ static const char *reason(int r)
+ {
+     switch (r) {
+     case GW_EFAILED:      return "read failed";
++    case GW_ERANGE:       return "write had no effect (read-back value differs)";
+     case GW_EUNAVAILABLE: return "register access not available";
+     case GW_EOFFLINE:     return "bus not running";
+     default:              return "error";
+@@ -79,6 +83,59 @@ static void push_result(const req_t *q, int r, uint16_t v)
+     o->ok = r == GW_OK;
+     o->value = v;
+     o->error = o->ok ? NULL : reason(r);
++    o->write = q->write;
++}
++
++#define REGCOM_CODE_REGISTER 31
++#define REGCOM_CODE_WORD     0x1235
++
++// reg/set: read - modify - (unlock) - write - (lock) - read back. Runs in the worker
++// thread without the lock held. *before/*bv: value before; returns GW_OK only when the
++// read-back value equals the wanted one; *changed = a write was sent.
++static int do_write(const req_t *q, uint16_t *out, uint16_t *before, int *bv, int *changed)
++{
++    uint16_t v = 0, n = 0;
++    *bv = 0;
++    *changed = 0;
++    int r = gateway_reg_read(q->pos, q->table, q->reg, 1, &v, &n);
++    if (r == GW_OK && n < 1)
++        r = GW_EFAILED;
++    if (r != GW_OK)
++        return r;
++    *before = v;
++    *bv = 1;
++    const uint16_t want = (uint16_t)((v & ~q->mask) | (q->value & q->mask));
++    if (want == v) {
++        *out = v;
++        return GW_OK;
++    }
++    LOG_INFO("register write module %u table %u register %u: 0x%04x -> 0x%04x%s", q->pos, q->table,
++             q->reg, v, want, q->unlock ? " (with code word)" : "");
++    *changed = 1;
++    if (q->unlock && (r = gateway_reg_write(q->pos, q->table, REGCOM_CODE_REGISTER, REGCOM_CODE_WORD)) != GW_OK)
++        return r;
++    r = gateway_reg_write(q->pos, q->table, q->reg, want);
++    if (q->unlock) {
++        const int r2 = gateway_reg_write(q->pos, q->table, REGCOM_CODE_REGISTER, 0);
++        if (r2 != GW_OK)
++            LOG_WARN("register write module %u table %u: resetting code word register %d failed",
++                     q->pos, q->table, REGCOM_CODE_REGISTER);
++    }
++    if (r != GW_OK)
++        return r;
++    usleep(50000);                        // give the module time to take the new setting
++    r = gateway_reg_read(q->pos, q->table, q->reg, 1, &v, &n);
++    if (r == GW_OK && n < 1)
++        r = GW_EFAILED;
++    if (r != GW_OK)
++        return r;
++    *out = v;
++    if (v != want) {
++        LOG_WARN("register write module %u table %u register %u: read back 0x%04x, expected 0x%04x",
++                 q->pos, q->table, q->reg, v, want);
++        return GW_ERANGE;
++    }
++    return GW_OK;
+ }
+ 
+ // Status read of ch[i] finished (lock held, same generation).
+@@ -127,12 +184,26 @@ static void *worker(void *arg)
+             rc.req_head = (rc.req_head + 1) % REGCOM_QUEUE;
+             rc.req_count--;
+             pthread_mutex_unlock(&rc.lock);
+-            uint16_t v = 0, n = 0;
+-            int r = gateway_reg_read(q.pos, q.table, q.reg, 1, &v, &n);
+-            if (r == GW_OK && n < 1)
+-                r = GW_EFAILED;
++            uint16_t v = 0, n = 0, before = 0;
++            int bv = 0, changed = 0, r;
++            if (q.write) {
++                r = do_write(&q, &v, &before, &bv, &changed);
++            } else {
++                r = gateway_reg_read(q.pos, q.table, q.reg, 1, &v, &n);
++                if (r == GW_OK && n < 1)
++                    r = GW_EFAILED;
++            }
+             pthread_mutex_lock(&rc.lock);
+             push_result(&q, r, v);
++            if (q.write) {
++                regcom_result_t *o = &rc.res[(rc.res_head + rc.res_count - 1) % REGCOM_QUEUE];
++                o->before_valid = bv;
++                o->before = before;
++                o->changed = changed;
++                if (r == GW_ERANGE) {     // report the read-back value as well
++                    o->value = v;
++                }
++            }
+             continue;
+         }
+ 
+@@ -287,9 +358,37 @@ int regcom_request(uint16_t pos, uint16_t table, uint16_t reg, const char *id)
+         return -1;
+     }
+     req_t *q = &rc.req[(rc.req_head + rc.req_count) % REGCOM_QUEUE];
++    memset(q, 0, sizeof(*q));
++    q->pos = pos;
++    q->table = table;
++    q->reg = reg;
++    snprintf(q->id, sizeof(q->id), "%s", id ? id : "");
++    rc.req_count++;
++    rc.outstanding++;
++    pthread_cond_signal(&rc.cond);
++    pthread_mutex_unlock(&rc.lock);
++    return 0;
++}
++
++int regcom_request_write(uint16_t pos, uint16_t table, uint16_t reg, uint16_t mask, uint16_t value,
++                         int unlock, const char *id)
++{
++    if (!rc.started)
++        return -2;
++    pthread_mutex_lock(&rc.lock);
++    if (rc.outstanding >= REGCOM_QUEUE) {
++        pthread_mutex_unlock(&rc.lock);
++        return -1;
++    }
++    req_t *q = &rc.req[(rc.req_head + rc.req_count) % REGCOM_QUEUE];
++    memset(q, 0, sizeof(*q));
+     q->pos = pos;
+     q->table = table;
+     q->reg = reg;
++    q->write = 1;
++    q->unlock = unlock;
++    q->mask = mask;
++    q->value = value;
+     snprintf(q->id, sizeof(q->id), "%s", id ? id : "");
+     rc.req_count++;
+     rc.outstanding++;
+diff --git a/src/regcom.h b/src/regcom.h
+index f030e04..7bd050f 100644
+--- a/src/regcom.h
++++ b/src/regcom.h
+@@ -28,6 +28,10 @@ typedef struct {
+     int      ok;
+     uint16_t value;
+     const char *error;                // short reason when !ok
++    int      write;                   // answer to a reg/set
++    int      before_valid;
++    uint16_t before;                  // value read before the write
++    int      changed;                 // a write was sent (0 = value already set)
+ } regcom_result_t;
+ 
+ void regcom_start(const gw_config_t *cfg);   // after gateway_start()
+@@ -41,6 +45,11 @@ void regcom_status(uint8_t *state, uint16_t *value, size_t n);
+ 
+ // Queue a read; 0 = queued, -1 = queue full, -2 = no register access in this gateway.
+ int  regcom_request(uint16_t pos, uint16_t table, uint16_t reg, const char *id);
++// Queue a guarded masked write (reg/set): read <reg>, replace the bits of <mask> with
++// <value>, optionally unlock with code word 0x1235 in register 31 (and lock again), write,
++// read back. Answer ok only when the read-back value matches. Same return codes.
++int  regcom_request_write(uint16_t pos, uint16_t table, uint16_t reg, uint16_t mask, uint16_t value,
++                          int unlock, const char *id);
+ // Next answered request: 1 = *r filled, 0 = none.
+ int  regcom_pop_result(regcom_result_t *r);
+ // Forget answers that were not published (broker connection lost).

@@ -5,14 +5,17 @@
 #
 #   cd /root/pfc-install && sh install-gateway.sh            # ohne Schreib-Watchdog (Handtest)
 #   WATCHDOG=2 sh install-gateway.sh                         # mit Watchdog 2 s (Betrieb mit Node-RED)
+#   WATCHDOG=2 REG_WRITE=1 sh install-gateway.sh             # zusätzlich Signalart 750-471 schreibbar
 #
 # Voraussetzung: WBM -> PLC Runtime = None (nur EIN Programm darf den KBUS besitzen).
 set -e
 cd "$(dirname "$0")"
-VERSION=3.5.1
+VERSION=3.5.1-reg1
 WATCHDOG=${WATCHDOG:-0}
+REG_WRITE=${REG_WRITE:-0}     # 1 = Einstellungen per kbus/module/<pos>/reg/set schreiben (nur 750-471 Signalart)
 
-if ps | grep -iE 'codesys3|plclinux_rt' | grep -v grep >/dev/null; then
+# nur der Prozessname selbst zählt: pp_codesys3 (Parameter-Dienst des WBM) läuft auch bei Runtime = None
+if ps -e -o comm= 2>/dev/null | grep -qxE 'codesys3|plclinux_rt'; then
     echo "ABBRUCH: CODESYS-Runtime laeuft noch. Im WBM PLC Runtime = None setzen und neu starten." >&2
     exit 1
 fi
@@ -31,7 +34,7 @@ docker run -d --name mosquitto --restart unless-stopped --network host \
     -v /home/mosquitto/data:/mosquitto/data -v /etc/localtime:/etc/localtime:ro \
     kbus-mosquitto:arm64 >/dev/null
 
-echo ">>> kbus-gateway starten (Schreib-Watchdog: ${WATCHDOG} s, 0 = aus)"
+echo ">>> kbus-gateway starten (Schreib-Watchdog: ${WATCHDOG} s, 0 = aus; Register schreiben: ${REG_WRITE})"
 docker rm -f kbus-gateway >/dev/null 2>&1 || true
 mkdir -p /home/kbus-gateway
 OPT=""
@@ -46,7 +49,7 @@ docker run -d --name kbus-gateway --restart unless-stopped \
     -v /var/run/dbus:/var/run/dbus \
     -v /etc/specific:/etc/specific:ro \
     -v /home/kbus-gateway:/home/kbus-gateway \
-    $OPT -e LOG_TARGET=stderr -e KBUS_SIMULATION=0 -e MQTT_WATCHDOG_S=$WATCHDOG \
+    $OPT -e LOG_TARGET=stderr -e KBUS_SIMULATION=0 -e MQTT_WATCHDOG_S=$WATCHDOG -e MQTT_REG_WRITE=$REG_WRITE \
     kbus-gateway:$VERSION-arm64 >/dev/null
 
 sleep 6

@@ -46,6 +46,22 @@
             <div v-for="c in r.ai" :key="'a' + c.n">AI {{ c.n }}: {{ c.txt }}</div>
             <div v-for="c in r.ao" :key="'q' + c.n">AO {{ c.n }}: {{ c.txt }}</div>
             <div v-if="r.diag" :class="['diag', r.diag.level]">{{ r.diag.text }}</div>
+            <div v-if="r.cfg" class="cfg">
+              <div class="cfgh">Signalart je Kanal (im Modul eingestellt)
+                <button class="sm" @click="send({ topic: 'cfgRead' })">neu lesen</button></div>
+              <div v-for="c in r.cfg" :key="'c' + c.n" class="cfgrow">
+                <span class="cfgn">AI {{ c.n }}</span>
+                <select :value="selVal(r.position, c)" :disabled="c.busy || c.type === null"
+                        @change="sel[r.position + '/' + c.table] = Number($event.target.value)">
+                  <option v-for="o in r.cfgOptions" :key="o.v" :value="o.v">{{ o.t }}</option>
+                </select>
+                <button class="sm primary" :disabled="c.busy || c.type === null || selVal(r.position, c) === c.type"
+                        @click="apply(r, c)">übernehmen</button>
+                <span v-if="c.busy" class="t">wird geschrieben …</span>
+                <span v-else-if="c.msg" :class="c.msg.level === 'ok' ? 'okc' : 'badc'">{{ c.msg.txt }}</span>
+                <span v-else-if="c.type === null" class="t">wird gelesen …</span>
+              </div>
+            </div>
           </td>
           <td><b>{{ checkText(r.check) }}</b><div v-if="r.refText" class="sub">Referenz: {{ r.refText }}</div></td>
         </tr>
@@ -65,6 +81,9 @@
       Diagnose der Analogmodule aus dem Statusregister jedes Kanals: Eingänge meldet das Gateway selbst (z. B. Drahtbruch / Fühler fehlt,
       Messbereich über-/unterschritten), Ausgänge werden reihum etwa alle 3 s gelesen (z. B. fehlende 24-V-Feldversorgung beim 750-597
       = rote LED 9, Drahtbruch beim 750-564). Digitale Module haben keine Register.
+      Beim 750-471 lässt sich die Signalart je Kanal hier umstellen (Gateway 3.5.1-reg1 mit REG_WRITE=1, ANLEITUNG 8.5.1):
+      das Gateway ändert nur diese Einstellung im Modul und prüft sie durch Zurücklesen. Danach im Baustein „Eingang AI“
+      dieselbe Signalart wählen.
     </p>
   </div>
   <div v-else>warte auf Daten …</div>
@@ -72,7 +91,7 @@
 
 <script>
 export default {
-  data() { return { draft: {}, editing: null } },
+  data() { return { draft: {}, editing: null, sel: {} } },
   computed: { p() { return this.msg && this.msg.payload && this.msg.payload.rows ? this.msg.payload : null } },
   methods: {
     us(v) { return typeof v === 'number' ? (v / 1000).toFixed(2) + ' ms' : '–' },
@@ -82,6 +101,18 @@ export default {
       if (this.draft[pos] !== undefined) this.send({ topic: 'note', payload: { position: pos, text: this.draft[pos] } })
       this.editing = null
       setTimeout(() => { delete this.draft[pos] }, 1500)
+    },
+    selVal(pos, c) { const k = pos + '/' + c.table; return this.sel[k] !== undefined ? this.sel[k] : c.type },
+    apply(r, c) {
+      const k = r.position + '/' + c.table
+      const v = this.selVal(r.position, c)
+      const o = r.cfgOptions.find(x => x.v === v)
+      if (!o) return
+      if (!confirm('Pos. ' + r.position + ' ' + (r.order || r.name) + ', AI ' + c.n + ':\nSignalart von „' + c.typeText +
+                   '“ auf „' + o.t + '“ umstellen?\n\nDie Einstellung wird im Modul geändert. Danach im Baustein „Eingang AI“ ' +
+                   'dieselbe Signalart wählen.')) return
+      this.send({ topic: 'cfgSet', payload: { position: r.position, table: c.table, value: v } })
+      delete this.sel[k]
     },
     clearRef() { if (confirm('Referenz wirklich löschen?')) this.send({ topic: 'clearRef' }) }
   }
@@ -108,5 +139,13 @@ input[type=text] { width: 120px; }
 .bit.out { border-style: dashed; }
 .bit.on { background: #43a047; color: #fff; border-color: #2e7d32; }
 .diag { font-size: 12px; margin-top: 2px; } .diag.ok { color: #1b7f2a; } .diag.bad { color: #c62828; font-weight: 600; } .diag.grey { color: #777; }
+.cfg { margin-top: 6px; padding-top: 4px; border-top: 1px dashed #ccc; font-size: 12px; }
+.cfgh { color: #555; margin-bottom: 2px; }
+.cfgrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0; }
+.cfgn { min-width: 40px; }
+.cfg select { font-size: 12px; padding: 1px 4px; border: 1px solid #888; border-radius: 3px; background: #fff; min-width: 130px; appearance: auto; }
+button.sm { padding: 1px 8px; font-size: 12px; border: 1px solid #888; border-radius: 3px; background: #f4f4f4; cursor: pointer; }
+button.sm.primary { background: #0094ce; color: #fff; border-color: #0094ce; }
+button.sm:disabled { opacity: .4; cursor: default; }
 .hint { color: #666; font-size: 12px; margin-top: 10px; }
 </style>

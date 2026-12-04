@@ -76,7 +76,7 @@ Konventionen:
 | Komponente | Version | Herkunft |
 |---|---|---|
 | Firmware PFC300 | 04.10.06(32) | WAGO (vorinstalliert) |
-| kbus-gateway | 3.5.1 (Commit `3553939`) | <https://github.com/pfcdiederick/mqtt-kbus-gateway> (MIT), selbst gebaut |
+| kbus-gateway | 3.5.1 (Commit `3553939`) plus Patch `pfc-install/patches/` (3.5.1-reg1) | <https://github.com/pfcdiederick/mqtt-kbus-gateway> (MIT), selbst gebaut |
 | WAGO-Header für den Build | `dal_1.0.1`, `libdbuskbuscommon_1.0.0.0` aus SDK `FW30-V04.08.09` | <https://github.com/WAGO/pfc300-firmware-sdk> |
 | Mosquitto | 2.0.20 (Image `kbus-mosquitto:arm64`) | Eclipse, Konfiguration aus dem Gateway-Projekt |
 | Node-RED | 4.1.18, Node.js 22 (`nodered/node-red:4.1.18-22`) | Docker Hub, offiziell |
@@ -101,7 +101,7 @@ Von `build.sh` erzeugt (nicht im Repository, siehe `.gitignore`):
 
 | Datei in `pfc-install/` | Inhalt |
 |---|---|
-| `kbus-gateway-3.5.1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
+| `kbus-gateway-3.5.1-reg1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
 | `node-red-pfc-logik-1.5.0.tgz` | Node-Paket mit den Logikbausteinen |
 | `flows.json` | Flow für den PFC (MQTT-Adapter, Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways, Beispiel-Tab grafische Logik ab Werk deaktiviert) |
 | `flows-modbus.json` | Gesamtfassung mit zusätzlichem Modbus-Adapter (für Weg 1/2/4 in Abschnitt 14) |
@@ -325,7 +325,7 @@ Auf den PFC kommen zwei Container-Images (Gateway, Broker), das Node-Paket mit d
 
 | Ergebnis | Inhalt | Bauweise |
 |---|---|---|
-| `kbus-gateway:3.5.1-arm64` | C-Programm, das den KBUS besitzt und alle DI/DO/AI/AO auf MQTT legt. Lädt zur Laufzeit die WAGO-Bibliotheken der installierten Firmware (`libdal`, `libpackbus`). | Quellcode von GitHub (festgelegter Commit), Cross-Compiler im Debian-Container, kein QEMU, kein vollständiges WAGO-SDK |
+| `kbus-gateway:3.5.1-reg1-arm64` | C-Programm, das den KBUS besitzt und alle DI/DO/AI/AO auf MQTT legt. Version 3.5.1 plus eigener Patch `pfc-install/patches/` (Signalart 750-471 schreibbar, 8.5.1). Lädt zur Laufzeit die WAGO-Bibliotheken der installierten Firmware (`libdal`, `libpackbus`). | Quellcode von GitHub (festgelegter Commit), Cross-Compiler im Debian-Container, kein QEMU, kein vollständiges WAGO-SDK |
 | `kbus-mosquitto:arm64` | Mosquitto 2.0.20 mit Konfiguration: Port 1883 ohne Login, WebSocket nur lokal | aus dem Gateway-Projekt, nur Dateien kopieren |
 | `node-red-pfc-logik-<version>.tgz` | Logikbausteine für Node-RED | `npm pack` (lokal oder im Container `node:22-alpine`) |
 | `flows.json`, `flows-modbus.json` | Node-RED-Flows | `python3 flow-src/build_flows.py`, nur Standardbibliothek |
@@ -345,7 +345,7 @@ Nur Flows und Palette, ohne den Gateway-Build (z. B. nach Änderungen an den Bau
 ```
 
 Der Schritt `images` (`pfc-install/build-images.sh`):
-1. klont das Gateway <https://github.com/pfcdiederick/mqtt-kbus-gateway> und checkt den getesteten Commit `3553939` (v3.5.1) aus
+1. klont das Gateway <https://github.com/pfcdiederick/mqtt-kbus-gateway> und checkt den getesteten Commit `3553939` (v3.5.1) aus, spielt die Patches aus `pfc-install/patches/` ein
 2. lädt die beiden WAGO-Header-Pakete `dal_1.0.1_arm64.tgz` und `libdbuskbuscommon_1.0.0.0_arm64.tgz` direkt aus dem SDK-Tag `FW30-V04.08.09` von <https://github.com/WAGO/pfc300-firmware-sdk>
 3. importiert die Header (`tools/import-sdk-packages.sh` des Gateways)
 4. baut beide Images für `linux/arm64`
@@ -549,7 +549,32 @@ Vorgehen:
 - WAGO-Standardformat: **Messbereichsendwert = 32767** (0x7FFF), z. B. 10 V = 32767, 20 mA = 32767. Temperaturmodule: **1 Digit = 0,1 °C** (215 = 21,5 °C).
 - Die Bausteine **Eingang AI** und **Ausgang AO** rechnen das über die **Signalart** in technische Werte um (°C, Ω, V, mA oder benutzerdefiniert). Details: Abschnitt 11.3.
 - Der Dashboard-Thermostat (Funktionsart 4) erwartet weiterhin den Rohwert in 0,1 °C. Der Baustein **Thermostat** arbeitet in °C.
-- **Messbereich bzw. Sensortyp** eines Moduls (Pt100/Pt1000/Ni1000 beim 750-450/451, Thermoelement-Typ beim 750-498, 0–10 V/±10 V/4–20 mA beim 750-471/497/564/597) wird **im Modul** eingestellt. Das Gateway kann das nicht. Werkzeug ist WAGO-I/O-CHECK (Windows), und dafür darf das Gateway den KBUS nicht belegen: vorher `docker stop kbus-gateway`, danach `docker start kbus-gateway`. Ob I/O-CHECK am PFC300 mit Runtime None funktioniert, ist **nicht geprüft**. Ohne Änderung gilt die Werkseinstellung des Moduls laut Datenblatt. **Lesen** geht dagegen ohne I/O-CHECK: Das Gateway liest Modulregister per MQTT (`kbus/module/<pos>/reg/get` mit `{"table":<Kanal−1>,"register":6}`, Antwort auf `kbus/module/<pos>/reg/value`; nur lesend). Register 6 ist das Statusbyte des Kanals; die Seite „Module“ zeigt es für Analogausgangsmodule an (Abschnitt Modulübersicht). Schreiben (Einstellungen ändern) kann das Gateway absichtlich nicht, und WAGO veröffentlicht die Belegung der Einstellregister nicht.
+- **Messbereich bzw. Sensortyp** eines Moduls (Pt100/Pt1000/Ni1000 beim 750-450/451, Thermoelement-Typ beim 750-498, 0–10 V/±10 V/4–20 mA beim 750-471/497/564/597) wird **im Modul** eingestellt. Das Gateway kann das nicht (Ausnahme: Signalart des 750-471, Abschnitt 8.5.1). Werkzeug ist WAGO-I/O-CHECK (Windows), und dafür darf das Gateway den KBUS nicht belegen: vorher `docker stop kbus-gateway`, danach `docker start kbus-gateway`. Ob I/O-CHECK am PFC300 mit Runtime None funktioniert, ist **nicht geprüft**. Ohne Änderung gilt die Werkseinstellung des Moduls laut Datenblatt. **Lesen** geht dagegen ohne I/O-CHECK: Das Gateway liest Modulregister per MQTT (`kbus/module/<pos>/reg/get` mit `{"table":<Kanal−1>,"register":6}`, Antwort auf `kbus/module/<pos>/reg/value`; nur lesend). Register 6 ist das Statusbyte des Kanals; die Seite „Module“ zeigt es für Analogausgangsmodule an (Abschnitt Modulübersicht). Schreiben (Einstellungen ändern) kann das Original-Gateway absichtlich nicht, und WAGO veröffentlicht die Belegung der Einstellregister nicht. Einzige dokumentierte Ausnahme: Signalart des 750-471 (Register 32, Bits 0–3), mit eigenem Patch schreibbar, Abschnitt 8.5.1.
+
+### 8.5.1 Signalart des 750-471 ohne I/O-CHECK umstellen (Versuch)
+
+Das Gateway dieses Projekts ist um **gesichertes Schreiben** einer einzigen Einstellung erweitert: die **Signalart je Kanal des 750-471** (Register 32, Bits 0–3, Handbuch 750-471 Tabelle 19). Alles andere bleibt gesperrt. Patch: `pfc-install/patches/mqtt-kbus-gateway-reg-write.patch`, Gateway-Version `3.5.1-reg1`.
+
+| Wert | Signalart | Wert | Signalart |
+|---|---|---|---|
+| 0 | Kanal aus | 4 | 4–20 mA (meldet Drahtbruch < 1 mA) |
+| 1 | 0–10 V | 5 | 3,6–21 mA (NE43, meldet Drahtbruch) |
+| 2 | ±10 V | 6 | ±20 mA |
+| 3 | 0–20 mA | 7 | ±200 mV |
+
+- **Aus**, solange das Gateway nicht mit `REG_WRITE=1` installiert ist: `WATCHDOG=2 REG_WRITE=1 sh install-gateway.sh`. Ohne diese Einstellung abonniert es `reg/set` gar nicht.
+- **Ablauf je Befehl:** Register lesen → nur Bits 0–3 ersetzen → schreiben → zurücklesen. `ok` nur, wenn der zurückgelesene Wert stimmt. Andere Module, andere Register und Werte > 7 lehnt das Gateway ab.
+- **Im Browser:** Seite „Module“ (`/dashboard/module`), Zeile des 750-471, Bereich „Signalart je Kanal“. Die Seite liest Register 32 alle 15 s, zeigt die eingestellte Signalart je Kanal und rechnet die Messwerte in V bzw. mA um. Neue Signalart wählen → **übernehmen** → Rückfrage bestätigen. Ergebnis erscheint neben dem Kanal („umgestellt auf …“, „nicht geschrieben: …“ oder „keine Antwort“, wenn das Gateway ohne `REG_WRITE=1` läuft). Die Seite sendet immer mit Codewort.
+- **Per MQTT** (ohne Retain, `table` = Kanal am Modul − 1):
+
+  ```bash
+  mosquitto_pub -h PFC_IP -t kbus/module/12/reg/set -m '{"table":1,"register":32,"value":3,"unlock":true,"id":"x"}'
+  ```
+
+  Antwort auf `kbus/module/12/reg/value`, z. B. `{"table":1,"register":32,"write":true,"before":48996,"value":48995,"changed":true,"ok":true,"id":"x"}`. **Das Codewort ist nötig:** Ohne `"unlock":true` nimmt der 750-471 den Wert nicht an (Antwort „write had no effect“). Mit `"unlock":true` schreibt das Gateway vorher 0x1235 in Register 31 und danach wieder 0 (so bei 750-563/-645 dokumentiert, beim 750-471 nicht, aber am PFC300 bestätigt).
+- **Nicht dokumentiert** und deshalb ein Versuch: ob das Modul die Einstellung dauerhaft speichert (Test: PFC aus- und einschalten, Register 32 erneut lesen) und was die oberen Bits von Register 32 bedeuten (bleiben unverändert). Vorher den alten Wert notieren (`reg/get`, Register 32 jedes Kanals); zurück geht es mit demselben Befehl und dem alten Wert.
+- Nach dem Umstellen auch im Baustein **Eingang AI** die passende Signalart wählen.
+- **Getestet** (2026-12-04, PFC300, 750-471 an Pos. 12): Register 32 aller Kanäle vorher 0xBF64 (4–20 mA). AI 32 ohne Codewort: keine Wirkung. Mit Codewort: 0xBF64 → 0xBF63 (0–20 mA), Register 31 danach 0, Status AI 32 von 0x60 (Drahtbruch) auf 0, andere Kanäle unverändert, KBUS ohne Fehler und Overruns. Lokal in der Simulation: Ablehnung anderer Module, Register, Kanäle und Werte, Schreiben ohne Wirkung, Standard ohne `REG_WRITE`.
 
 ### 8.6 Unterstützte Module und Nutzung in Node-RED
 
@@ -595,7 +620,7 @@ Eigene Dashboard-Seite: **`http://PFC_IP:1880/dashboard/module`** (im Dashboard 
 |---|---|
 | Kopfzeile (farbig) | Ergebnis des Abgleichs: grün „entspricht der Referenz“, rot „n Abweichung(en)“, grau „noch keine Referenz“ |
 | Gateway-Zeile | Gateway online/offline, Zykluszeit, typische und maximale Zyklusdauer, Fehler, Overruns, Kanalzahlen DI/DO/AI/AO |
-| Tabelle, eine Zeile je KBUS-Modul | **Pos.** (1 = direkt neben dem PFC) · **erkannt**: Name laut Gateway (z. B. „digital 4DI“, „75x-597“) mit Art und bei Analogmodulen der vermuteten Bestellnummer · **Typcode** · **Bestellnr./Notiz** (frei eintragbar, wird gespeichert) · **Kanäle** (z. B. „AO 9–12“) · **aktuelle Werte** (DI/DO als Kästchen, grün = EIN; AI/AO als Rohwert mit % vom Endwert, Temperaturmodule in °C, Widerstandsfühler-Module zusätzlich in Ω (Pt100-Kennlinie); „Fühlerfehler“ bei 32767/−32768, bei Widerstandsfühler-Modulen 750-450/-451/-461/-464 „Fühler fehlt / Drahtbruch“ ab 850,0 °C = Bereichsende, das zeigt ein offener Eingang) · bei **Analogmodulen** zusätzlich die **Diagnose** aus dem Statusregister jedes Kanals (Eingänge: vom Gateway gemeldet `kbus/ai/<n>/status`, Messbereich unter-/überschritten, Anwendergrenzen, Drahtbruch / Fühler fehlt; 750-471 mit eigener Tabelle laut Handbuch: Drahtbruch = Strom < 1 mA, nur in den Bereichen 4–20 mA und 3,6–21 mA, bei unbelegten Kanälen normal; Überlast = > 22 mA bzw. < −14 mA; Bereich unter-/überschritten; Anwendergrenzen; je Kanal wird nur der wichtigste Fehler gemeldet; Ausgänge: reihum gelesen, ca. alle 3 s, 750-597 „Feldversorgung 24 V fehlt / zu niedrig“ = rote LED 9, 750-564 Drahtbruch/Ausgang offen, Kurzschluss, Verdrahtungsfehler, Feldversorgung; andere AO-Module: Rohwert; digitale Module haben keine Register), Fehler auch als roter Kasten „Moduldiagnose“ oben · **Abgleich** |
+| Tabelle, eine Zeile je KBUS-Modul | **Pos.** (1 = direkt neben dem PFC) · **erkannt**: Name laut Gateway (z. B. „digital 4DI“, „75x-597“) mit Art und bei Analogmodulen der vermuteten Bestellnummer · **Typcode** · **Bestellnr./Notiz** (frei eintragbar, wird gespeichert) · **Kanäle** (z. B. „AO 9–12“) · **aktuelle Werte** (DI/DO als Kästchen, grün = EIN; AI/AO als Rohwert mit % vom Endwert, Temperaturmodule in °C, Widerstandsfühler-Module zusätzlich in Ω (Pt100-Kennlinie); „Fühlerfehler“ bei 32767/−32768, bei Widerstandsfühler-Modulen 750-450/-451/-461/-464 „Fühler fehlt / Drahtbruch“ ab 850,0 °C = Bereichsende, das zeigt ein offener Eingang) · bei **Analogmodulen** zusätzlich die **Diagnose** aus dem Statusregister jedes Kanals (Eingänge: vom Gateway gemeldet `kbus/ai/<n>/status`, Messbereich unter-/überschritten, Anwendergrenzen, Drahtbruch / Fühler fehlt; 750-471 mit eigener Tabelle laut Handbuch: Drahtbruch = Strom < 1 mA, nur in den Bereichen 4–20 mA und 3,6–21 mA, bei unbelegten Kanälen normal; Überlast = > 22 mA bzw. < −14 mA; Bereich unter-/überschritten; Anwendergrenzen; je Kanal wird nur der wichtigste Fehler gemeldet; Ausgänge: reihum gelesen, ca. alle 3 s, 750-597 „Feldversorgung 24 V fehlt / zu niedrig“ = rote LED 9, 750-564 Drahtbruch/Ausgang offen, Kurzschluss, Verdrahtungsfehler, Feldversorgung; andere AO-Module: Rohwert; digitale Module haben keine Register), Fehler auch als roter Kasten „Moduldiagnose“ oben · beim **750-471** die **Signalart je Kanal** mit Auswahl und „übernehmen“ (8.5.1), Messwerte dann in V/mA · **Abgleich** |
 | rote Zeilen „— fehlt —“ | Module, die in der Referenz stehen, aber nicht mehr erkannt werden |
 
 **Hardware mit Software vergleichen:**
@@ -1173,7 +1198,7 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 
 | Name | Image | Netzwerk | Daten / Einstellungen |
 |---|---|---|---|
-| `kbus-gateway` | `kbus-gateway:3.5.1-arm64` | host | `/home/kbus-gateway/kbus-settings.conf` (`CYCLE_MS=20`) |
+| `kbus-gateway` | `kbus-gateway:3.5.1-reg1-arm64` | host | `/home/kbus-gateway/kbus-settings.conf` (`CYCLE_MS=20`) |
 | `mosquitto` | `kbus-mosquitto:arm64` | host | `/home/mosquitto/data` |
 | `pfc-led` | `kbus-mosquitto:arm64` (mit `led-dienst.sh`), privilegiert | host | `/home/pfc-led/led-dienst.sh` |
 | `nodered` | `nodered/node-red:4.1.18-22` | host | `/home/nodered/data` (`flows.json`, `settings.js`, `context/`, `node_modules/`) |
@@ -1201,6 +1226,8 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | `kbus/bus/rescan/set` | → Gateway | KBUS neu einlesen |
 | `kbus/bus/resetstatistics/set` | → Gateway | Statistik zurücksetzen |
 | `kbus/watchdog` | Gateway → | `ok` / `expired` |
+| `kbus/module/<pos>/reg/get` | → Gateway | ein Modulregister lesen, Antwort auf `…/reg/value` |
+| `kbus/module/<pos>/reg/set` | → Gateway | nur mit `REG_WRITE=1`: Signalart 750-471 (8.5.1) |
 | `pfc/led/u<1..6>/set` | → LED-Dienst | `aus`, `gruen`, `rot`, `gelb`, `…:blink[:ms]` (11.2) |
 
 Vollständige Liste: Handbuch des Gateways, `docs/MANUAL.md` Abschnitt 3 (<https://github.com/pfcdiederick/mqtt-kbus-gateway>).

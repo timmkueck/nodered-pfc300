@@ -70,7 +70,7 @@ text { fill: var(--fg); font-size: 13px; }
         <text class="s" x="350" y="380">(libpackbus_Push im Binary)</text>
         <text class="s" x="334" y="404">6  docker save + SHA256SUMS</text>
         <rect class="out" x="610" y="204" width="240" height="96" rx="4"/>
-        <text class="t m" x="624" y="227">kbus-gateway-3.5.1-arm64.tar.gz</text>
+        <text class="t m" x="624" y="227" textLength="222" lengthAdjust="spacingAndGlyphs">kbus-gateway-3.5.1-reg1-arm64.tar.gz</text>
         <text class="t m" x="624" y="251">kbus-mosquitto-arm64.tar.gz</text>
         <text class="m" x="624" y="275">SHA256SUMS</text>
         <line class="ln" x1="250" y1="232" x2="316" y2="232" marker-end="url(#a1)"/>

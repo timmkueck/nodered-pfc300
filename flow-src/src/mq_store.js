@@ -38,12 +38,28 @@ if (msg.topic === 'kbus/modules') {
     node.status({ fill: 'blue', shape: 'dot', text: `${mods.length} Module: ${hw.DI} DI, ${hw.DO} DO, ${hw.AI} AI, ${hw.AO} AO` });
     return null;
 }
-if (parts[1] === 'module' && parts[3] === 'reg' && parts[4] === 'value') {   // Antwort auf "AO-Status abfragen"
+if (parts[1] === 'module' && parts[3] === 'reg' && parts[4] === 'value') {   // Antworten auf Registeranfragen
     let r;
     try { r = JSON.parse(msg.payload); } catch (e) { return null; }
-    if (!r || r.id !== 'st' || r.register !== 6) return null;
-    const st = global.get('aoStatus') || {};
+    if (!r) return null;
     const pos = parts[2];
+    // Einstellungen (Seite "Module"): 'cfg' = Register 32 gelesen, 'cfgw' = Antwort auf reg/set
+    if (r.id === 'cfg' || r.id === 'cfgw') {
+        const cfg = global.get('modCfg') || {};
+        cfg[pos] = cfg[pos] || {};
+        if (r.ok && typeof r.value === 'number') cfg[pos][r.table] = { v: r.value, ts: Date.now() };
+        global.set('modCfg', cfg);
+        if (r.id === 'cfgw') {
+            const res = global.get('modCfgRes') || {};
+            res[pos] = res[pos] || {};
+            res[pos][r.table] = { ok: !!r.ok, error: r.error ? String(r.error) : '', before: r.before, value: r.value,
+                                  changed: !!r.changed, ts: Date.now() };
+            global.set('modCfgRes', res);
+        }
+        return null;
+    }
+    if (r.id !== 'st' || r.register !== 6) return null;
+    const st = global.get('aoStatus') || {};
     st[pos] = st[pos] || {};
     st[pos][r.table] = r.ok ? { v: r.value, ts: Date.now() } : { err: String(r.error || 'Lesefehler'), ts: Date.now() };
     global.set('aoStatus', st);

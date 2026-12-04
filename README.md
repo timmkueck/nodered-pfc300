@@ -102,7 +102,7 @@ Nicht im Repository enthalten, werden beim Bauen bzw. Installieren geladen:
 
 | Komponente | Quelle | Lizenz |
 |---|---|---|
-| mqtt-kbus-gateway 3.5.1 (Commit `3553939`), Mosquitto-Konfiguration | <https://github.com/pfcdiederick/mqtt-kbus-gateway> | MIT |
+| mqtt-kbus-gateway 3.5.1 (Commit `3553939`, beim Bauen ergänzt um `pfc-install/patches/`), Mosquitto-Konfiguration | <https://github.com/pfcdiederick/mqtt-kbus-gateway> | MIT |
 | Eclipse Mosquitto 2.0.20 (Basis-Image des Brokers) | <https://hub.docker.com/_/eclipse-mosquitto> | EPL-2.0 / EDL-1.0 |
 | WAGO-Header `dal_1.0.1`, `libdbuskbuscommon_1.0.0.0` (SDK-Tag `FW30-V04.08.09`) | <https://github.com/WAGO/pfc300-firmware-sdk> | siehe WAGO-SDK |
 | Node-RED 4.1.18 (`nodered/node-red:4.1.18-22`) | <https://hub.docker.com/r/nodered/node-red> | Apache-2.0 |
