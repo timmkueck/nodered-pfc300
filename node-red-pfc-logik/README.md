@@ -1,6 +1,6 @@
 # node-red-pfc-logik
 
-Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor zwei Paletten: **PFC300** (Eingang DI/AI, Ausgang DO/AO, LED) und **Logik** (alle übrigen, unabhängig vom PFC nutzbar).
+Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor drei Paletten: **PFC300** (Eingang DI/AI, Ausgang DO/AO, LED), **Logik** (unabhängig vom PFC nutzbar) und **EGSE** (PUS-C-Schnittstelle).
 
 `msg.init = true` kennzeichnet den Startwert eines Eingangs; Stromstoß und Treppenlicht werten ihn nicht als Flanke. Nachrichten ohne Kennung (inject, ui-button) lösen sofort aus.
 
@@ -18,7 +18,8 @@ Logikbausteine für den WAGO PFC300 mit `kbus-gateway`. Im Editor zwei Paletten:
 | UND, ODER | 1 / 1 | Verknüpfung, Eingänge über `msg.topic` unterschieden |
 | NICHT | 1 / 1 | Invertierung |
 | Verzögerung | 1 / 1 | Ein- oder Ausschaltverzögerung |
+| EGSE PUS | 1 / je Kommando 1 | PUS-C-Schnittstelle (ECSS-E-ST-70-41C) für ein EGSE: TCP-Server, Kommandoliste mit eigenem Ausgang je Kommando, Verifikation (Service 1), Housekeeping 3,25 aus den Werten am Eingang, 3,5/3,6/3,27, 17,1, Ereignisse 5,x. Palette **EGSE**, Details in der Hilfe des Bausteins und `../ANLEITUNG.md` 11.5 |
 
 Voraussetzung ist der Flow mit Tab „PFC Zyklus“ und dem I/O-Adapter. Er stellt `global.io` und `global.hw` bereit und schreibt die in `global.doReq` und `global.aoReq` gemeldeten Ausgänge an das Gateway, inklusive sicherem Zustand. Details: `../ANLEITUNG.md`, Abschnitt 11.
 
-Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.5.0.tgz`.
+Paket bauen: `npm pack` in diesem Ordner. Installieren in Node-RED: `npm install --prefix /data /data/node-red-pfc-logik-1.6.0.tgz`.

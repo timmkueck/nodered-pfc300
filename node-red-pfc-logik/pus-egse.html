@@ -1,0 +1,183 @@
+<!-- Baustein "EGSE PUS": Editor -->
+<script type="text/javascript">
+(function () {
+    const TYPES = ['uint8', 'uint16', 'uint32', 'int8', 'int16', 'int32', 'float32', 'float64', 'bool'];
+    const BUILTIN = ['17/1', '3/5', '3/6', '3/27'];
+    const intIn = function (lo, hi) { return function (v) { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi; }; };
+    const paramsOk = function (t) {
+        return String(t || '').split(',').every(function (p) {
+            p = p.trim(); if (!p) return true;
+            const a = p.split(':').map(function (s) { return s.trim(); });
+            return a.length === 2 && a[0] && TYPES.indexOf(a[1]) >= 0;
+        });
+    };
+    RED.nodes.registerType('pus-egse', {
+        category: 'EGSE', color: '#9ecae1', icon: 'font-awesome/fa-rocket',
+        defaults: {
+            name: { value: '' },
+            port: { value: 10025, required: true, validate: intIn(1, 65535) },
+            host: { value: '' },
+            apid: { value: 100, required: true, validate: intIn(0, 2047) },
+            destId: { value: 0, required: true, validate: intIn(0, 65535) },
+            crc: { value: true },
+            epoch: { value: '1958' },
+            timeCoarse: { value: 4, validate: intIn(1, 4) },
+            timeFine: { value: 2, validate: intIn(0, 3) },
+            fidBytes: { value: 2 },
+            sidBytes: { value: 2 },
+            hkSid: { value: 1, validate: intIn(0, 4294967295) },
+            hkPeriod: { value: 1, validate: function (v) { return Number(v) >= 0; } },
+            hkEnabled: { value: true },
+            log: { value: false },
+            commands: { value: [], validate: function (list) {
+                const seen = {};
+                return (list || []).every(function (c) {
+                    const st = Number(c.st), sst = Number(c.sst);
+                    const key = st + '/' + sst + (st === 8 && sst === 1 ? '/' + Number(c.fid) : '');
+                    const ok = c.name && intIn(0, 255)(st) && intIn(0, 255)(sst) && BUILTIN.indexOf(st + '/' + sst) < 0 &&
+                               !seen[key] && paramsOk(c.params);
+                    seen[key] = true;
+                    return ok;
+                });
+            } },
+            hk: { value: [] },
+            outputs: { value: 0 }
+        },
+        inputs: 1,
+        outputs: 0,
+        paletteLabel: 'EGSE PUS',
+        label: function () { return this.name || 'EGSE PUS APID ' + this.apid; },
+        outputLabels: function (i) {
+            const c = (this.commands || [])[i];
+            return c ? c.name + ' (' + c.st + ',' + c.sst + (Number(c.st) === 8 && Number(c.sst) === 1 ? ' FID ' + c.fid : '') + ')' : '';
+        },
+        oneditprepare: function () {
+            const node = this;
+            const field = function (cls, ph, w, v) { return $('<input type="text">').addClass(cls).attr('placeholder', ph).css('width', w).val(v === undefined ? '' : v); };
+            $('#node-input-cmd-list').css('min-height', '150px').css('min-width', '600px').editableList({
+                addItem: function (row, i, c) {
+                    const r1 = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' }).appendTo(row);
+                    field('c-name', 'Name', '24%', c.name).appendTo(r1);
+                    $('<span>').text('Service').appendTo(r1);
+                    field('c-st', 'Typ', '42px', c.st === undefined ? 8 : c.st).appendTo(r1);
+                    field('c-sst', 'Sub', '42px', c.sst === undefined ? 1 : c.sst).appendTo(r1);
+                    $('<span>').text('FID').attr('title', 'Funktions-ID, nur bei Service 8,1').appendTo(r1);
+                    field('c-fid', 'FID', '50px', c.fid === undefined ? '' : c.fid).appendTo(r1);
+                    field('c-params', 'Parameter, z. B. dauer:uint16, stufe:uint8', '40%', c.params).appendTo(r1);
+                    const r2 = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center', 'margin-top': '4px' }).appendTo(row);
+                    $('<span>').text('Ende melden bei Eingang Topic').appendTo(r2);
+                    field('c-dtopic', 'leer = sofort', '22%', c.doneTopic).appendTo(r2);
+                    $('<span>').text('= Wert').appendTo(r2);
+                    field('c-dvalue', 'leer = beliebig', '12%', c.doneValue).appendTo(r2);
+                    $('<span>').text('Zeitlimit s').appendTo(r2);
+                    field('c-timeout', '10', '50px', c.timeout === undefined ? 10 : c.timeout).appendTo(r2);
+                },
+                removable: true, sortable: true
+            });
+            (this.commands || []).forEach(function (c) { $('#node-input-cmd-list').editableList('addItem', c); });
+
+            $('#node-input-hk-list').css('min-height', '120px').css('min-width', '600px').editableList({
+                addItem: function (row, i, h) {
+                    const r = $('<div>').css({ display: 'flex', gap: '6px', 'align-items': 'center' }).appendTo(row);
+                    field('h-name', 'Topic des Blocks (Parametername)', '45%', h.name).appendTo(r);
+                    const sel = $('<select>').addClass('h-type').css('width', '110px').appendTo(r);
+                    TYPES.forEach(function (t) { $('<option>').val(t).text(t).appendTo(sel); });
+                    sel.val(h.type || 'float32');
+                    $('<span>').text('Startwert').appendTo(r);
+                    field('h-def', '0', '70px', h.def === undefined ? 0 : h.def).appendTo(r);
+                },
+                removable: true, sortable: true
+            });
+            (this.hk || []).forEach(function (h) { $('#node-input-hk-list').editableList('addItem', h); });
+            $('#node-input-fidBytes').val(String(node.fidBytes || 2));
+            $('#node-input-sidBytes').val(String(node.sidBytes || 2));
+        },
+        oneditsave: function () {
+            const cmds = [];
+            $('#node-input-cmd-list').editableList('items').each(function () {
+                const r = $(this);
+                const v = function (c) { return r.find('.' + c).val().trim(); };
+                cmds.push({ name: v('c-name'), st: Number(v('c-st')), sst: Number(v('c-sst')), fid: v('c-fid') === '' ? '' : Number(v('c-fid')),
+                            params: v('c-params'), doneTopic: v('c-dtopic'), doneValue: v('c-dvalue'), timeout: Number(v('c-timeout')) || 10 });
+            });
+            this.commands = cmds;
+            this.outputs = cmds.length;
+            const hk = [];
+            $('#node-input-hk-list').editableList('items').each(function () {
+                const r = $(this);
+                hk.push({ name: r.find('.h-name').val().trim(), type: r.find('.h-type').val(), def: Number(r.find('.h-def').val()) || 0 });
+            });
+            this.hk = hk;
+        },
+        oneditresize: function (size) {
+            $('#node-input-cmd-list').editableList('height', Math.max(240, (size.height - 520) * 0.6));
+            $('#node-input-hk-list').editableList('height', Math.max(120, (size.height - 520) * 0.4));
+        }
+    });
+})();
+</script>
+
+<script type="text/html" data-template-name="pus-egse">
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+    <h4>Verbindung (TCP-Server, CCSDS-Pakete)</h4>
+    <div class="form-row"><label for="node-input-port">Port</label><input type="text" id="node-input-port" style="width:90px">
+        <span style="margin-left:12px">Adresse</span> <input type="text" id="node-input-host" placeholder="alle (0.0.0.0)" style="width:150px"></div>
+    <h4>PUS-C (ECSS-E-ST-70-41C)</h4>
+    <div class="form-row"><label for="node-input-apid">APID</label><input type="text" id="node-input-apid" style="width:90px">
+        <span style="margin-left:12px">Ziel-ID der TM</span> <input type="text" id="node-input-destId" style="width:90px"></div>
+    <div class="form-row"><label for="node-input-crc">CRC</label><input type="checkbox" id="node-input-crc" style="width:auto"> Paketfehlerkontrolle (CRC-16-CCITT) in TC und TM</div>
+    <div class="form-row"><label for="node-input-epoch">Bordzeit</label>
+        <select id="node-input-epoch" style="width:190px"><option value="1958">CUC ab 1958-01-01 (CCSDS)</option><option value="2000">CUC ab 2000-01-01</option><option value="1970">CUC ab 1970-01-01 (Unix)</option></select>
+        <span style="margin-left:8px">Bytes grob</span> <input type="text" id="node-input-timeCoarse" style="width:40px">
+        <span>fein</span> <input type="text" id="node-input-timeFine" style="width:40px"></div>
+    <div class="form-row"><label for="node-input-fidBytes">Feldgrößen</label>
+        Funktions-ID <select id="node-input-fidBytes" style="width:80px"><option value="1">1 Byte</option><option value="2">2 Byte</option><option value="4">4 Byte</option></select>
+        <span style="margin-left:8px">Struktur-ID</span> <select id="node-input-sidBytes" style="width:80px"><option value="1">1 Byte</option><option value="2">2 Byte</option><option value="4">4 Byte</option></select></div>
+    <h4>Kommandos (je Kommando ein Ausgang)</h4>
+    <div class="form-row node-input-cmd-list-row"><ol id="node-input-cmd-list"></ol></div>
+    <h4>Housekeeping 3,25 (Werte vom Eingang)</h4>
+    <div class="form-row"><label for="node-input-hkSid">Struktur-ID</label><input type="text" id="node-input-hkSid" style="width:90px">
+        <span style="margin-left:12px">alle</span> <input type="text" id="node-input-hkPeriod" style="width:60px"> s (0 = nur auf Anforderung 3,27)
+        <input type="checkbox" id="node-input-hkEnabled" style="width:auto;margin-left:12px"> beim Start ein</div>
+    <div class="form-row node-input-hk-list-row"><ol id="node-input-hk-list"></ol></div>
+    <div class="form-row"><label for="node-input-log">Protokoll</label><input type="checkbox" id="node-input-log" style="width:auto"> jedes Paket als Hex im Node-RED-Log</div>
+</script>
+
+<script type="text/html" data-help-name="pus-egse">
+<p>PUS-C-Schnittstelle (ECSS-E-ST-70-41C) eines EGSE für die Leitstelle. Nimmt Telekommandos an, löst nur für
+   die hier definierten Kommandos Ereignisse im Schaltbild aus und sendet regelmäßig Housekeeping-Telemetrie mit den Werten
+   der angeschlossenen Blöcke.</p>
+<h3>Verbindung</h3>
+<p>TCP-Server auf <b>Port</b>. Im Datenstrom liegen CCSDS-Space-Packets direkt hintereinander (Paketlänge aus dem Primärkopf).
+   Mehrere Verbindungen sind möglich, TM geht an alle.</p>
+<h3>Kommandos</h3>
+<p>Jede Zeile ist ein Kommando mit eigenem <b>Ausgang</b> (Reihenfolge = Ausgänge von oben):</p>
+<ul>
+  <li><b>Service / Sub</b>: Service-Typ und Subtyp des TC. Bei <b>8,1</b> (Funktion ausführen) unterscheidet die <b>FID</b> (Funktions-ID) die Kommandos.</li>
+  <li><b>Parameter</b>: Anwendungsdaten nach dem Kopf (bei 8,1 nach der FID), <code>name:typ</code> durch Komma getrennt.
+      Typen: uint8, uint16, uint32, int8, int16, int32, float32, float64, bool (1 Byte). Big endian. Die Länge muss genau passen.</li>
+  <li><b>Ende melden</b>: leer = Ausführungsende (1,7) sofort nach dem Auslösen. Sonst erst, wenn am Eingang eine Nachricht mit diesem
+      <code>msg.topic</code> (und ggf. diesem Wert, z. B. <code>true</code>) eintrifft, z. B. die Rückmeldung eines Eingangs DI.
+      Kommt sie nicht innerhalb des Zeitlimits: 1,8 mit Code 10.</li>
+</ul>
+<p>Ausgang: <code>msg.topic</code> = Kommandoname, <code>msg.payload</code> = Parameter <code>{name: wert}</code>, <code>msg.pus</code> = APID, Sequenzzähler, Service, Quell-ID.
+   Andere TCs (unbekannter Service, falsche FID, falsche Länge, CRC-Fehler, falscher APID) lösen nichts aus und werden mit 1,2 abgelehnt.</p>
+<h3>Eingebaute Services</h3>
+<ul>
+  <li><b>17,1</b> Verbindungstest → 17,2</li>
+  <li><b>3,5 / 3,6</b> periodisches Housekeeping ein/aus, <b>3,27</b> einmaliger Bericht. Daten: N (1 Byte) + N Struktur-IDs.</li>
+  <li><b>1,x</b> Verifikation: Annahme 1,1/1,2, Start 1,3/1,4, Ende 1,7/1,8. Erfolgsberichte nur bei gesetzter Quittungs-Kennung im TC,
+      Fehlberichte immer. Daten: Request-ID (4 Byte) + bei Fehlern Code (2 Byte).</li>
+  <li><b>5,1–5,4</b> Ereignisberichte: <code>msg.pusEvent = {id, severity: 1..4, data: Buffer}</code> an den Eingang. Daten: Ereignis-ID (2 Byte) + data.</li>
+</ul>
+<h3>Fehlercodes (1,2 / 1,4 / 1,8)</h3>
+<p>1 Paketkopf ungültig · 2 falscher APID · 3 Länge · 4 CRC · 5 PUS-Version · 6 Service unbekannt · 7 Funktions-ID unbekannt ·
+   8 Parameter (Struktur-ID) · 9 Kommando läuft noch · 10 Zeitlimit Ausführungsende · 11 Ausführung abgelehnt</p>
+<h3>Housekeeping</h3>
+<p>Bericht 3,25: Struktur-ID, dann die Parameter in der Reihenfolge der Liste. Werte kommen über den Eingang:
+   <code>msg.topic</code> = Parametername (bei den Bausteinen der Palette der Name des Blocks), <code>msg.payload</code> = Wert.
+   Bis zum ersten Wert gilt der Startwert.</p>
+<h3>TM-Kopf</h3>
+<p>PUS-Version 2, Zeitreferenz-Status 0, Nachrichtenzähler je Service/Subtyp, Ziel-ID (bei Verifikationsberichten die Quell-ID des TC),
+   Bordzeit CUC (Sekunden + Bruchteil, ohne Schaltsekunden). Sequenzzähler 14 Bit je APID.</p>
+</script>

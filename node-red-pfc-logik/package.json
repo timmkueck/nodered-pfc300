@@ -1,14 +1,31 @@
 {
   "name": "node-red-pfc-logik",
-  "version": "1.5.0",
-  "description": "Logikbausteine für WAGO PFC300 mit kbus-gateway: DI/DO/AI/AO mit Skalierung (auch Widerstand in Ω), Stromstoß, Treppenlicht, Thermostat, Grenzwert, LED U1–U6, UND/ODER/NICHT, Verzögerung",
-  "keywords": ["node-red", "wago", "pfc300", "kbus"],
+  "version": "1.6.0",
+  "description": "Logikbausteine für WAGO PFC300 mit kbus-gateway: DI/DO/AI/AO mit Skalierung (auch Widerstand in Ω), Stromstoß, Treppenlicht, Thermostat, Grenzwert, LED U1–U6, UND/ODER/NICHT, Verzögerung; EGSE-Schnittstelle PUS-C (ECSS-E-ST-70-41C)",
+  "keywords": [
+    "node-red",
+    "wago",
+    "pfc300",
+    "kbus",
+    "pus",
+    "ecss",
+    "egse",
+    "ccsds"
+  ],
   "license": "MIT",
   "node-red": {
     "version": ">=3.0.0",
     "nodes": {
-      "pfc-logik": "pfc-logik.js"
+      "pfc-logik": "pfc-logik.js",
+      "pus-egse": "pus-egse.js"
     }
   },
-  "files": ["pfc-logik.js", "pfc-logik.html", "README.md"]
+  "files": [
+    "pfc-logik.js",
+    "pfc-logik.html",
+    "pus.js",
+    "pus-egse.js",
+    "pus-egse.html",
+    "README.md"
+  ]
 }

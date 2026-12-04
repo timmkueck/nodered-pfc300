@@ -5,6 +5,7 @@ Logik und Konfiguration eines WAGO PFC300 (750-8302) laufen komplett in **Node-R
 - **Logik grafisch im Node-RED-Editor:** eigene Paletten „PFC300“ (Eingang DI/AI, Ausgang DO/AO, LEDs U1–U6) und „Logik“ (Stromstoß, Treppenlicht, Thermostat, Grenzwert, UND/ODER/NICHT, Verzögerung).
 - **Sicherer Zustand:** Ohne gültige Eingangsdaten schaltet der Zyklus alle Ausgänge ab. Fällt Node-RED aus, schaltet der Schreib-Watchdog des Gateways nach 2 s ab. Fällt das Gateway aus, schalten die Module nach 50 ms selbst ab.
 - **Modulübersicht im Browser** (`/dashboard/module`): automatisch erkannte Module mit Kanälen und Live-Werten, Abgleich mit einer gespeicherten Referenz-Bestückung.
+- **EGSE-Schnittstelle PUS-C** (ECSS-E-ST-70-41C): Baustein „EGSE PUS“ mit Kommandoliste im Editor, Verifikation, Housekeeping aus den Werten angeschlossener Blöcke, dazu eine PUS-Konsole für den Laptop.
 - **Persistenz:** Stromstoß-Zustände, Modul-Referenz und Notizen überstehen Neustarts.
 - **Alles aus Quellen gebaut:** `./build.sh` erzeugt Container-Images, Node-Paket und Flows. Im Repository liegen keine fertigen Builds.
 
@@ -78,6 +79,8 @@ Für die Installation braucht der PFC Internet (Docker Hub, npm), im Betrieb nic
 | [`pfc-install/`](pfc-install/) | Build-Skript der Images und Installationsskripte für den PFC |
 | [`node-red-pfc-logik/`](node-red-pfc-logik/) | Node-RED-Paket mit den Logikbausteinen |
 | [`flow-src/`](flow-src/) | Quellen der Flows (Function-Nodes, Dashboard-Seite) und `build_flows.py` |
+| [`examples/`](examples/) | Beispiel-Flow „EGSE Beispiel“ für den Baustein EGSE PUS (`egse-beispiel.json`, erzeugt mit `make_egse_beispiel.py`) |
+| [`tools/pus-konsole/`](tools/pus-konsole/) | PUS-Konsole: kleine Test-Leitstelle im Browser zum Senden von PUS-Telekommandos (Python 3) |
 | [`docs/`](docs/) | Übersicht als HTML-Seite und SVG-Bilder (Build, Installation, Betrieb) |
 | [`settings-ergaenzung.js`](settings-ergaenzung.js) | Kontextspeicher-Einstellung für `settings.js` (trägt `install-nodered.sh` automatisch ein) |
 

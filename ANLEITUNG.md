@@ -102,7 +102,7 @@ Von `build.sh` erzeugt (nicht im Repository, siehe `.gitignore`):
 | Datei in `pfc-install/` | Inhalt |
 |---|---|
 | `kbus-gateway-3.5.1-reg1-arm64.tar.gz`, `kbus-mosquitto-arm64.tar.gz`, `SHA256SUMS` | Container-Images für den PFC |
-| `node-red-pfc-logik-1.5.0.tgz` | Node-Paket mit den Logikbausteinen |
+| `node-red-pfc-logik-1.6.0.tgz` | Node-Paket mit den Logikbausteinen |
 | `flows.json` | Flow für den PFC (MQTT-Adapter, Startwerte 4 DI / 4 DO / 0 AI bis zur Modulliste des Gateways, Beispiel-Tab grafische Logik ab Werk deaktiviert) |
 | `flows-modbus.json` | Gesamtfassung mit zusätzlichem Modbus-Adapter (für Weg 1/2/4 in Abschnitt 14) |
 
@@ -945,6 +945,34 @@ Das geht nur bei Paketen ohne weitere Abhängigkeiten aus dem Internet. Sonst de
 - Neue Nodes arbeiten mit den PFC-Bausteinen zusammen, solange sie `msg.payload` `true/false` bzw. Zahlen liefern. Beispiel: `random` (Zufallszahl 0–10) → **Ausgang AO** (Signalart 0…10 V).
 - Pakete nur aus vertrauenswürdigen Quellen. Node-RED-Nodes laufen mit vollen Rechten im Container.
 
+### 11.5 EGSE-Schnittstelle PUS-C (Baustein „EGSE PUS“)
+
+Palette **EGSE**, Baustein **EGSE PUS** (ab Paket 1.6.0). Er macht den PFC zu einem EGSE-Teilnehmer nach **PUS-C (ECSS-E-ST-70-41C)**: Telekommandos der Leitstelle lösen Ereignisse im Schaltbild aus, die Werte angeschlossener Blöcke gehen regelmäßig als Housekeeping-Telemetrie zurück.
+
+- **Übertragung:** TCP-Server (Port einstellbar, Standard 10025), CCSDS-Space-Packets direkt hintereinander. Port in der PFC-Firewall freigeben (WBM → Firewall), falls nötig.
+- **Einstellungen im Editor:** APID, Ziel-ID der TM, CRC (CRC-16-CCITT) ein/aus, Bordzeit (CUC, Epoche 1958/2000/1970, Bytes grob/fein), Größe von Funktions-ID und Struktur-ID, Housekeeping-Struktur-ID und -Takt.
+- **Kommandoliste:** je Zeile Name, Service/Subservice (bei 8,1 zusätzlich die Funktions-ID) und Parameter (`name:typ`, z. B. `kanal:uint8, wert:float32`). **Nur** diese Kommandos lösen etwas aus, jedes an seinem **eigenen Ausgang** (`msg.topic` = Name, `msg.payload` = Parameter). Alles andere lehnt der Baustein mit 1,2 und Fehlercode ab.
+- **Ausführungsende:** sofort (1,7) oder erst, wenn am Eingang eine Rückmeldung eintrifft (Topic und Wert einstellbar, z. B. `Rückmeldung` = `true` vom Eingang DI). Ohne Rückmeldung innerhalb des Zeitlimits: 1,8.
+- **Housekeeping 3,25:** Parameterliste mit Typ und Startwert. Die Werte kommen über den Eingang, `msg.topic` = Parametername, bei Bausteinen der Palette also der **Name des Blocks**. Eingebaut: 3,5/3,6 (periodisch ein/aus), 3,27 (einmalig), 17,1 (Verbindungstest), 5,1–5,4 (Ereignisse über `msg.pusEvent`).
+- **Fehlercodes** in 1,2/1,4/1,8: 1 Paketkopf · 2 APID · 3 Länge · 4 CRC · 5 PUS-Version · 6 Service · 7 Funktions-ID · 8 Parameter · 9 läuft noch · 10 Zeitlimit · 11 abgelehnt. Vollständige Beschreibung: Hilfe des Bausteins im Editor.
+
+Beispiel: Kommando „Relais EIN“ (8,1, FID 10, Ende bei `Rückmeldung` = `true`) → Ausgang an **Ausgang DO**; **Eingang DI** „Rückmeldung“ an den Eingang des EGSE-Bausteins und in die Housekeeping-Liste. Die Leitstelle sieht 1,1 → 1,3 → (Relais schaltet, Rückmeldung kommt) → 1,7 und den Zustand im nächsten 3,25.
+
+Getestet (2026-12-04, lokal, Node-RED 4.1.18 mit simulierter Leitstelle über TCP): CRC-Prüfwert, Verifikation 1,1/1,3/1,7 mit und ohne Quittungs-Kennungen, Warten auf Rückmeldung und Zeitlimit (1,8 Code 10), zweites Kommando während der Ausführung (1,4 Code 9), Ablehnung von unbekannter FID, unbekanntem Service, falscher Länge, CRC-Fehler und fremdem APID, 3,5/3,6/3,27, 17,1, Ereignis 5,3, über zwei TCP-Blöcke geteilte Pakete, Editor (Kommandoliste, Ausgänge, Prüfung der Eingaben). **Nicht** gegen eine echte Leitstelle bzw. deren Datenbasis (MIB) geprüft.
+
+**Beispiel und Test vom Laptop**
+
+- **Beispiel-Flow** `examples/egse-beispiel.json` (Tab „EGSE Beispiel“, Port 10025, APID 100): im Editor ☰ → Import → Datei. Enthält drei Kommandos (8,1 FID 1 **LED U6 setzen** mit `farbe:uint8` 0 aus/1 grün/2 rot/3 gelb und `blinken:bool`; FID 2 **Sollwert melden** `wert:float32`; FID 3 **Test mit Rückmeldung**, Ende 1 s später über den Eingang), Housekeeping jede Sekunde (Widerstand AI1, Taster DI1, Sollwert, LED U6) und Ereignisse 5,3/5,1, wenn AI 1 über/unter 350 Ω geht. Schaltet keine Ausgänge DO/AO, nur die Front-LED U6.
+- **PUS-Konsole** `tools/pus-konsole/pus_konsole.py`: kleine Test-Leitstelle mit Bedienoberfläche im Browser, nur Python 3. Liest Kommandoliste, APID, CRC, Zeitformat und Housekeeping-Struktur direkt aus dem Flow des PFC (Node-RED-Admin-API), verbindet sich per TCP mit dem Baustein, sendet TCs mit wählbaren Quittungs-Kennungen und zeigt Verifikationsberichte (mit Fehlertext), Housekeeping-Werte und Ereignisse an.
+
+  ```bash
+  python3 tools/pus-konsole/pus_konsole.py --pfc PFC_IP
+  ```
+
+  Dann im Browser `http://127.0.0.1:8765` öffnen. Je Kommando ein Kasten mit Eingabefeldern für die Parameter und **Senden**; dazu die eingebauten Services (17,1, 3,27, 3,5, 3,6) und ein freies TC (Service, Subservice, Daten als Hex) zum Testen von Ablehnungen. Nach Änderungen am Baustein „Konfiguration neu vom PFC laden“. Mehrere EGSE-Bausteine: `--port` wählt den Baustein.
+
+Getestet am PFC300 (2026-12-04, Beispiel-Flow, Konsole auf dem Laptop): Housekeeping jede Sekunde mit Widerstand AI1 = 331,4 Ω, „Sollwert melden“ 12,5 → 1,1/1,3/1,7 und Sollwert 12,5 im nächsten 3,25, „Test mit Rückmeldung“ → 1,7 nach 1,0 s, FID 99 → 1,2 Code 7, 17,1 → 17,2, „LED U6 setzen“ rot blinkend → LED-Dienst erhält `rot:blink:400`, danach `aus`.
+
 ---
 
 ## 12. Abnahmetests
@@ -1070,11 +1098,11 @@ Ohne `pfc-dateien.tar.gz`: im Editor ☰ → Importieren → gesicherte `flows.j
 - **Nur die Palette aktualisieren** (`node-red-pfc-logik`, eigene Flows bleiben unverändert). **(Rechner)** nach `./build.sh palette`:
 
   ```bash
-  scp pfc-install/node-red-pfc-logik-1.5.0.tgz root@PFC_IP:/home/nodered/data/
+  scp pfc-install/node-red-pfc-logik-1.6.0.tgz root@PFC_IP:/home/nodered/data/
   ```
 
   ```bash
-  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.5.0.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.5.0.tgz && docker restart nodered"
+  ssh root@PFC_IP "chown 1000:1000 /home/nodered/data/node-red-pfc-logik-1.6.0.tgz && docker exec nodered npm install --no-audit --no-fund --prefix /data /data/node-red-pfc-logik-1.6.0.tgz && docker restart nodered"
   ```
 
   Prüfen: Editor → ☰ → Palette verwalten → `node-red-pfc-logik` zeigt die neue Version. Die alte `.tgz` in `/home/nodered/data/` kann gelöscht werden. Die Bausteine behalten ihre Einstellungen, Stromstoß-Zustände bleiben erhalten.
@@ -1182,7 +1210,7 @@ Die Funktionsarten (Stromstoß, Treppenlicht, Thermostat, direkt) gibt es in all
 | Modul ohne Kanäle | nicht unterstützt oder ohne Prozessdaten | 8.4 |
 | Dashboard nicht erreichbar | Container läuft nicht, Firewall | `docker ps`, `docker logs nodered`, WBM → Firewall 1880/TCP |
 | Dashboard: „I/O GESTÖRT“ | Gateway offline, Broker getrennt, Eingangsdaten > 500 ms alt | `docker ps`, `mosquitto_sub -t kbus/status -C 1`, Gateway-Log |
-| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.5.0.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.5.0.tgz && docker restart nodered` |
+| Node-RED-Log: „Waiting for missing types“ | Dashboard-Paket oder Logikbausteine fehlen. **Dann startet kein einziger Flow.** | `cd /root/pfc-install && sh install-nodered.sh` erneut ausführen, oder: `cp node-red-pfc-logik-1.6.0.tgz /home/nodered/data/ && docker exec nodered npm install --prefix /data @flowfuse/node-red-dashboard@1.38.0 /data/node-red-pfc-logik-1.6.0.tgz && docker restart nodered` |
 | Stromstoß-Zustand oder Modul-Referenz nach Neustart weg | Kontext `persist` nicht aktiv oder < 5 s nach Änderung abgeschaltet | `grep -n 'contextStorage: {' /home/nodered/data/settings.js`, Log „Context store : 'persist'“ |
 | Ausgänge fallen alle 2 s ab | Watchdog aktiv, aber Node-RED schreibt nicht | `docker logs nodered`, Tab „I/O-Adapter MQTT“ aktiv? |
 | Baustein zeigt „DI/DO/AI/AO n existiert nicht“ | Kanal gibt es im aktuellen Aufbau nicht (z. B. nach Modulumbau) | Kanalnummer im Baustein korrigieren, deploy (8.3). Seite „Module“ zeigt die vorhandenen Kanäle. |
