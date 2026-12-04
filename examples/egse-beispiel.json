@@ -4,7 +4,7 @@
   "type": "tab",
   "label": "EGSE Beispiel",
   "disabled": false,
-  "info": "Beispiel für den Baustein EGSE PUS (PUS-C über TCP, Port 10025).\nKommandos: 8,1 FID 1 LED U6 setzen (farbe:uint8, blinken:bool), FID 2 Sollwert melden (wert:float32), FID 3 Test mit Rückmeldung (Ende nach 1 s über den Eingang), FID 4/5 DO 2 EIN/AUS (Ende, wenn die Rückmeldung des Gateways stimmt).\nHousekeeping 3,25 SID 1 jede Sekunde: Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2.\nEreignisse: 5,3 ID 1 wenn AI 1 > 350 Ω, 5,1 ID 2 wenn wieder darunter.\nSenden vom Laptop: tools/pus-konsole (ANLEITUNG 11.5)."
+  "info": "Beispiel für den Baustein EGSE PUS (PUS-C über TCP, Port 10025).\nKommandos: 8,1 FID 1 LED U6 setzen (farbe:uint8, blinken:bool), FID 2 Sollwert melden (wert:float32), FID 3 Test mit Rückmeldung (Ende nach 1 s über den Eingang), FID 4/5 DO 2 EIN/AUS (Ende, wenn die Rückmeldung des Gateways stimmt), FID 6 AO 2 setzen (spannung:float32, 0–10 V, Ende bei passender Rückmeldung).\nHousekeeping 3,25 SID 1 jede Sekunde: Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2, AO 2 (Istwert in V).\nEreignisse: 5,3 ID 1 wenn AI 1 > 350 Ω, 5,1 ID 2 wenn wieder darunter.\nSenden vom Laptop: tools/pus-konsole (ANLEITUNG 11.5)."
  },
  {
   "id": "egse",
@@ -28,6 +28,9 @@
    ],
    [
     "do2_aus"
+   ],
+   [
+    "ao2_chk"
    ]
   ],
   "name": "EGSE Prüfstand",
@@ -95,6 +98,16 @@
     "doneTopic": "DO 2",
     "doneValue": "false",
     "timeout": 3
+   },
+   {
+    "name": "AO 2 setzen",
+    "st": 8,
+    "sst": 1,
+    "fid": 6,
+    "params": "spannung:float32",
+    "doneTopic": "AO 2 erreicht",
+    "doneValue": "true",
+    "timeout": 3
    }
   ],
   "hk": [
@@ -122,9 +135,14 @@
     "name": "DO 2",
     "type": "bool",
     "def": 0
+   },
+   {
+    "name": "AO 2",
+    "type": "float32",
+    "def": 0
    }
   ],
-  "outputs": 5
+  "outputs": 6
  },
  {
   "id": "ai1",
@@ -417,7 +435,8 @@
   "y": 300,
   "wires": [
    [
-    "do2_fb"
+    "do2_fb",
+    "ao2_fb"
    ]
   ],
   "name": "250 ms",
@@ -448,6 +467,63 @@
   "name": "Rückmeldung DO 2",
   "func": "// Rückmeldung des Gateways (kbus/do/all, in global.gw.do): was am Modul wirklich ausgegeben wird.\n// Alle 250 ms an den EGSE-Baustein: beendet \"DO 2 EIN/AUS\" (1,7), sobald der Zustand stimmt, und liefert den HK-Wert.\nconst gw = global.get('gw') || {};\nif (!Array.isArray(gw.do) || gw.status !== 'online') return null;\nreturn { topic: 'DO 2', payload: !!gw.do[1] };",
   "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "ao2_chk",
+  "type": "function",
+  "z": "t_egse_bsp",
+  "x": 770,
+  "y": 420,
+  "wires": [
+   [
+    "ao2"
+   ]
+  ],
+  "name": "Sollwert 0–10 V prüfen",
+  "func": "// PUS-Parameter spannung (V) prüfen: nur 0..10 V (750-597 in Werkseinstellung) wird ausgegeben.\n// Außerhalb: nichts setzen -> keine Rückmeldung -> Ausführungsende 1,8 nach dem Zeitlimit.\nconst u = Number(msg.payload.spannung);\nif (!isFinite(u) || u < 0 || u > 10) {\n    node.warn('AO 2: ' + msg.payload.spannung + ' V außerhalb 0–10 V, nicht gesetzt');\n    flow.set('ao2Soll', null);\n    return null;\n}\nflow.set('ao2Soll', u);\nflow.set('ao2Gemeldet', false);          // Ausführungsende für diesen Sollwert noch nicht gemeldet\nreturn { topic: 'AO 2', payload: u };",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "ao2",
+  "type": "pfc-ao",
+  "z": "t_egse_bsp",
+  "x": 960,
+  "y": 420,
+  "wires": [],
+  "name": "AO 2 (PUS)",
+  "ch": 2,
+  "signal": "u010",
+  "r0": 0,
+  "v0": 0,
+  "r1": 32767,
+  "v1": 10,
+  "unit": ""
+ },
+ {
+  "id": "ao2_fb",
+  "type": "function",
+  "z": "t_egse_bsp",
+  "x": 340,
+  "y": 360,
+  "wires": [
+   [
+    "egse"
+   ],
+   [
+    "egse"
+   ]
+  ],
+  "name": "Rückmeldung AO 2",
+  "func": "// Rückmeldung des Gateways (kbus/ao/all, in global.gw.ao): Rohwert am Modul, 0..10 V = 0..32767.\n// Ausgang 1: \"AO 2 erreicht\" = true EINMAL je Sollwert, sobald der Rohwert passt (±1).\n// Ausgang 2: Istwert in V für das Housekeeping.\nconst gw = global.get('gw') || {};\nif (!Array.isArray(gw.ao) || gw.status !== 'online') return null;\nlet raw = gw.ao[1];\nif (raw > 32767) raw -= 65536;\nconst ist = { topic: 'AO 2', payload: Math.round(raw * 10000 / 32767) / 1000 };\nconst soll = flow.get('ao2Soll');\nlet fertig = null;\nif (typeof soll === 'number' && !flow.get('ao2Gemeldet') && Math.abs(raw - Math.round(soll * 32767 / 10)) <= 1) {\n    flow.set('ao2Gemeldet', true);\n    fertig = { topic: 'AO 2 erreicht', payload: true };\n}\nreturn [fertig, ist];",
+  "outputs": 2,
   "noerr": 0,
   "initialize": "",
   "finalize": "",

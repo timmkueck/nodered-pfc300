@@ -34,7 +34,8 @@
                 return (list || []).every(function (c) {
                     const st = Number(c.st), sst = Number(c.sst);
                     const key = st + '/' + sst + (st === 8 && sst === 1 ? '/' + Number(c.fid) : '');
-                    const ok = c.name && intIn(0, 255)(st) && intIn(0, 255)(sst) && BUILTIN.indexOf(st + '/' + sst) < 0 &&
+                    const fidOk = !(st === 8 && sst === 1) || (String(c.fid).trim() !== '' && intIn(0, 4294967295)(c.fid));
+                    const ok = c.name && intIn(0, 255)(st) && intIn(0, 255)(sst) && BUILTIN.indexOf(st + '/' + sst) < 0 && fidOk &&
                                !seen[key] && paramsOk(c.params);
                     seen[key] = true;
                     return ok;
@@ -54,8 +55,23 @@
         oneditprepare: function () {
             const node = this;
             const field = function (cls, ph, w, v) { return $('<input type="text">').addClass(cls).attr('placeholder', ph).css('width', w).val(v === undefined ? '' : v); };
+            // Ausgänge folgen den Kommandos: Karte alter Ausgang -> neue Position im versteckten Feld "outputs"
+            // (wie beim switch-Node). Gelöschte Kommandos -> -1, damit Node-RED genau deren Verbindung entfernt.
+            const outputCount = $('#node-input-outputs').val('{}');
+            const renumber = function () {
+                const cur = JSON.parse(outputCount.val() || '{}');
+                $('#node-input-cmd-list').editableList('items').each(function (k) {
+                    const d = $(this).data('data');
+                    cur[d.hasOwnProperty('i') ? d.i : d._i] = k;
+                });
+                outputCount.val(JSON.stringify(cur));
+            };
             $('#node-input-cmd-list').css('min-height', '150px').css('min-width', '600px').editableList({
                 addItem: function (row, i, c) {
+                    if (!c.hasOwnProperty('i')) c._i = Math.floor((0x99999 - 0x10000) * Math.random()).toString();
+                    const cur = JSON.parse(outputCount.val() || '{}');
+                    cur[c.hasOwnProperty('i') ? c.i : c._i] = i;
+                    outputCount.val(JSON.stringify(cur));
                     const r1 = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' }).appendTo(row);
                     field('c-name', 'Name', '24%', c.name).appendTo(r1);
                     $('<span>').text('Service').appendTo(r1);
@@ -72,9 +88,18 @@
                     $('<span>').text('Zeitlimit s').appendTo(r2);
                     field('c-timeout', '10', '50px', c.timeout === undefined ? 10 : c.timeout).appendTo(r2);
                 },
+                removeItem: function (c) {
+                    const cur = JSON.parse(outputCount.val() || '{}');
+                    if (c.hasOwnProperty('i')) cur[c.i] = -1; else delete cur[c._i];
+                    outputCount.val(JSON.stringify(cur));
+                    renumber();
+                },
+                sortItems: renumber,
                 removable: true, sortable: true
             });
-            (this.commands || []).forEach(function (c) { $('#node-input-cmd-list').editableList('addItem', c); });
+            (this.commands || []).forEach(function (c, k) {
+                $('#node-input-cmd-list').editableList('addItem', Object.assign({}, c, { i: k }));
+            });
 
             $('#node-input-hk-list').css('min-height', '120px').css('min-width', '600px').editableList({
                 addItem: function (row, i, h) {
@@ -100,8 +125,7 @@
                 cmds.push({ name: v('c-name'), st: Number(v('c-st')), sst: Number(v('c-sst')), fid: v('c-fid') === '' ? '' : Number(v('c-fid')),
                             params: v('c-params'), doneTopic: v('c-dtopic'), doneValue: v('c-dvalue'), timeout: Number(v('c-timeout')) || 10 });
             });
-            this.commands = cmds;
-            this.outputs = cmds.length;
+            this.commands = cmds;            // Ausgänge: Feld "outputs" (Karte), siehe oneditprepare
             const hk = [];
             $('#node-input-hk-list').editableList('items').each(function () {
                 const r = $(this);
@@ -119,6 +143,7 @@
 
 <script type="text/html" data-template-name="pus-egse">
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+    <input type="hidden" id="node-input-outputs">
     <h4>Verbindung (TCP-Server, CCSDS-Pakete)</h4>
     <div class="form-row"><label for="node-input-port">Port</label><input type="text" id="node-input-port" style="width:90px">
         <span style="margin-left:12px">Adresse</span> <input type="text" id="node-input-host" placeholder="alle (0.0.0.0)" style="width:150px"></div>
