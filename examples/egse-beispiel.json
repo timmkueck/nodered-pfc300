@@ -4,7 +4,7 @@
   "type": "tab",
   "label": "EGSE Beispiel",
   "disabled": false,
-  "info": "Beispiel für den Baustein EGSE PUS (PUS-C über TCP, Port 10025).\nKommandos: 8,1 FID 1 LED U6 setzen (farbe:uint8, blinken:bool), FID 2 Sollwert melden (wert:float32), FID 3 Test mit Rückmeldung (Ende nach 1 s über den Eingang).\nHousekeeping 3,25 SID 1 jede Sekunde: Widerstand AI1, Taster DI1, Sollwert, LED U6.\nEreignisse: 5,3 ID 1 wenn AI 1 > 350 Ω, 5,1 ID 2 wenn wieder darunter.\nSenden vom Laptop: tools/pus-konsole (ANLEITUNG 11.5)."
+  "info": "Beispiel für den Baustein EGSE PUS (PUS-C über TCP, Port 10025).\nKommandos: 8,1 FID 1 LED U6 setzen (farbe:uint8, blinken:bool), FID 2 Sollwert melden (wert:float32), FID 3 Test mit Rückmeldung (Ende nach 1 s über den Eingang), FID 4/5 DO 2 EIN/AUS (Ende, wenn die Rückmeldung des Gateways stimmt).\nHousekeeping 3,25 SID 1 jede Sekunde: Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2.\nEreignisse: 5,3 ID 1 wenn AI 1 > 350 Ω, 5,1 ID 2 wenn wieder darunter.\nSenden vom Laptop: tools/pus-konsole (ANLEITUNG 11.5)."
  },
  {
   "id": "egse",
@@ -22,6 +22,12 @@
    ],
    [
     "dly"
+   ],
+   [
+    "do2_ein"
+   ],
+   [
+    "do2_aus"
    ]
   ],
   "name": "EGSE Prüfstand",
@@ -69,6 +75,26 @@
     "doneTopic": "Test fertig",
     "doneValue": "true",
     "timeout": 5
+   },
+   {
+    "name": "DO 2 EIN",
+    "st": 8,
+    "sst": 1,
+    "fid": 4,
+    "params": "",
+    "doneTopic": "DO 2",
+    "doneValue": "true",
+    "timeout": 3
+   },
+   {
+    "name": "DO 2 AUS",
+    "st": 8,
+    "sst": 1,
+    "fid": 5,
+    "params": "",
+    "doneTopic": "DO 2",
+    "doneValue": "false",
+    "timeout": 3
    }
   ],
   "hk": [
@@ -91,9 +117,14 @@
     "name": "LED U6",
     "type": "uint8",
     "def": 0
+   },
+   {
+    "name": "DO 2",
+    "type": "bool",
+    "def": 0
    }
   ],
-  "outputs": 3
+  "outputs": 5
  },
  {
   "id": "ai1",
@@ -313,5 +344,113 @@
   "to": "",
   "reg": false,
   "from": ""
+ },
+ {
+  "id": "do2_ein",
+  "type": "change",
+  "z": "t_egse_bsp",
+  "x": 770,
+  "y": 320,
+  "wires": [
+   [
+    "do2"
+   ]
+  ],
+  "name": "EIN",
+  "rules": [
+   {
+    "t": "set",
+    "p": "payload",
+    "pt": "msg",
+    "to": "true",
+    "tot": "bool"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "to": "",
+  "reg": false,
+  "from": ""
+ },
+ {
+  "id": "do2_aus",
+  "type": "change",
+  "z": "t_egse_bsp",
+  "x": 770,
+  "y": 360,
+  "wires": [
+   [
+    "do2"
+   ]
+  ],
+  "name": "AUS",
+  "rules": [
+   {
+    "t": "set",
+    "p": "payload",
+    "pt": "msg",
+    "to": "false",
+    "tot": "bool"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "to": "",
+  "reg": false,
+  "from": ""
+ },
+ {
+  "id": "do2",
+  "type": "pfc-do",
+  "z": "t_egse_bsp",
+  "x": 960,
+  "y": 340,
+  "wires": [],
+  "name": "DO 2 (PUS)",
+  "ch": 2
+ },
+ {
+  "id": "do2_tick",
+  "type": "inject",
+  "z": "t_egse_bsp",
+  "x": 150,
+  "y": 300,
+  "wires": [
+   [
+    "do2_fb"
+   ]
+  ],
+  "name": "250 ms",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "repeat": "0.25",
+  "crontab": "",
+  "once": true,
+  "onceDelay": 1,
+  "topic": "",
+  "payload": "",
+  "payloadType": "date"
+ },
+ {
+  "id": "do2_fb",
+  "type": "function",
+  "z": "t_egse_bsp",
+  "x": 340,
+  "y": 300,
+  "wires": [
+   [
+    "egse"
+   ]
+  ],
+  "name": "Rückmeldung DO 2",
+  "func": "// Rückmeldung des Gateways (kbus/do/all, in global.gw.do): was am Modul wirklich ausgegeben wird.\n// Alle 250 ms an den EGSE-Baustein: beendet \"DO 2 EIN/AUS\" (1,7), sobald der Zustand stimmt, und liefert den HK-Wert.\nconst gw = global.get('gw') || {};\nif (!Array.isArray(gw.do) || gw.status !== 'online') return null;\nreturn { topic: 'DO 2', payload: !!gw.do[1] };",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
  }
 ]

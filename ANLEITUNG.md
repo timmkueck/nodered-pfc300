@@ -962,7 +962,7 @@ Getestet (2026-12-04, lokal, Node-RED 4.1.18 mit simulierter Leitstelle über TC
 
 **Beispiel und Test vom Laptop**
 
-- **Beispiel-Flow** `examples/egse-beispiel.json` (Tab „EGSE Beispiel“, Port 10025, APID 100): im Editor ☰ → Import → Datei. Enthält drei Kommandos (8,1 FID 1 **LED U6 setzen** mit `farbe:uint8` 0 aus/1 grün/2 rot/3 gelb und `blinken:bool`; FID 2 **Sollwert melden** `wert:float32`; FID 3 **Test mit Rückmeldung**, Ende 1 s später über den Eingang), Housekeeping jede Sekunde (Widerstand AI1, Taster DI1, Sollwert, LED U6) und Ereignisse 5,3/5,1, wenn AI 1 über/unter 350 Ω geht. Schaltet keine Ausgänge DO/AO, nur die Front-LED U6.
+- **Beispiel-Flow** `examples/egse-beispiel.json` (Tab „EGSE Beispiel“, Port 10025, APID 100): im Editor ☰ → Import → Datei. Enthält drei Kommandos (8,1 FID 1 **LED U6 setzen** mit `farbe:uint8` 0 aus/1 grün/2 rot/3 gelb und `blinken:bool`; FID 2 **Sollwert melden** `wert:float32`; FID 3 **Test mit Rückmeldung**, Ende 1 s später über den Eingang; FID 4/5 **DO 2 EIN/AUS**, Ende erst, wenn die Rückmeldung des Gateways (`kbus/do/all`) den Zustand an DO 2 zeigt, sonst nach 3 s 1,8), Housekeeping jede Sekunde (Widerstand AI1, Taster DI1, Sollwert, LED U6, DO 2) und Ereignisse 5,3/5,1, wenn AI 1 über/unter 350 Ω geht. Schaltet die Front-LED U6 und den Ausgang **DO 2**: vor dem Import prüfen, ob DO 2 frei ist, sonst im Block „DO 2 (PUS)“ einen anderen Kanal wählen (Rückmeldung: `gw.do[Kanal − 1]` im Block „Rückmeldung DO 2“).
 - **PUS-Konsole** `tools/pus-konsole/pus_konsole.py`: kleine Test-Leitstelle mit Bedienoberfläche im Browser, nur Python 3. Liest Kommandoliste, APID, CRC, Zeitformat und Housekeeping-Struktur direkt aus dem Flow des PFC (Node-RED-Admin-API), verbindet sich per TCP mit dem Baustein, sendet TCs mit wählbaren Quittungs-Kennungen und zeigt Verifikationsberichte (mit Fehlertext), Housekeeping-Werte und Ereignisse an.
 
   ```bash
@@ -971,7 +971,7 @@ Getestet (2026-12-04, lokal, Node-RED 4.1.18 mit simulierter Leitstelle über TC
 
   Dann im Browser `http://127.0.0.1:8765` öffnen. Je Kommando ein Kasten mit Eingabefeldern für die Parameter und **Senden**; dazu die eingebauten Services (17,1, 3,27, 3,5, 3,6) und ein freies TC (Service, Subservice, Daten als Hex) zum Testen von Ablehnungen. Nach Änderungen am Baustein „Konfiguration neu vom PFC laden“. Mehrere EGSE-Bausteine: `--port` wählt den Baustein.
 
-Getestet am PFC300 (2026-12-04, Beispiel-Flow, Konsole auf dem Laptop): Housekeeping jede Sekunde mit Widerstand AI1 = 331,4 Ω, „Sollwert melden“ 12,5 → 1,1/1,3/1,7 und Sollwert 12,5 im nächsten 3,25, „Test mit Rückmeldung“ → 1,7 nach 1,0 s, FID 99 → 1,2 Code 7, 17,1 → 17,2, „LED U6 setzen“ rot blinkend → LED-Dienst erhält `rot:blink:400`, danach `aus`.
+Getestet am PFC300 (2026-12-04, Beispiel-Flow, Konsole auf dem Laptop): Housekeeping jede Sekunde mit Widerstand AI1 = 331,4 Ω, „Sollwert melden“ 12,5 → 1,1/1,3/1,7 und Sollwert 12,5 im nächsten 3,25, „Test mit Rückmeldung“ → 1,7 nach 1,0 s, FID 99 → 1,2 Code 7, 17,1 → 17,2, „LED U6 setzen“ rot blinkend → LED-Dienst erhält `rot:blink:400`, danach `aus`. „DO 2 EIN“/„DO 2 AUS“: 1,1 und 1,3 nach 6 ms, 1,7 nach 0,23 s (Rückmeldung des Gateways), DO 2 danach wieder aus.
 
 ---
 
